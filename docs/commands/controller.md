@@ -28,10 +28,10 @@ confirming that a reply came back. The commands most worth knowing:
 The server itself parses `FRAME`, `STATUS` and `SYSTEM` replies for its own bookkeeping, so use
 `native` for inspection rather than as a control path.
 
-Beyond `native`, the Archon-specific commands are `raw` for pre-CDS sample capture, `getp` and
+Beyond `native`, the Archon-specific commands are `config` for configuration memory, `raw` for pre-CDS sample capture, `getp` and
 `setp` for parameters, `inreg` for a VCPU input register, `loadtiming` and `readacf` for loading,
 `acfmode` for ACF mode sections, `autofetch_mode`, and `heater` and `sensor` for the thermal modules. The
-[raw samples](#raw-samples) and [heater and sensor](#heater-and-sensor) syntax is below.
+[configuration memory](#configuration-memory), [raw samples](#raw-samples) and [heater and sensor](#heater-and-sensor) syntax is below.
 
 ## ARC (AstroCam)
 
@@ -46,6 +46,38 @@ the instrument handles them.
 
 Passing three-letter DSP commands through to an ARC controller is therefore not currently possible
 from the command interface.
+
+## Configuration memory
+
+`config` reads and writes any `[CONFIG]` key of the loaded ACF on a running controller, so a value
+can be tried without editing the ACF and loading it again. Keys use the ACF's own names.
+
+```
+config [ <KEY> [...] | <KEY>=<VAL> [...] | list [<glob>] | diff ]
+```
+
+| Form | Effect |
+|---|---|
+| `config <KEY> ...` | Report the keys as `KEY=VALUE` lines |
+| `config <KEY>=<VAL> ...` | Write the keys, then send each apply command the batch needs once |
+| `config list [<glob>]` | Report every key matching the glob, e.g. `config list MOD9/*` |
+| `config diff` | Report each key whose value differs from the ACF file, as `KEY=<live>` then a tab and `ACF=<file>` |
+
+Every key in a batch is checked before anything is written, so one unknown key rejects the batch.
+The apply command follows the key:
+
+| Keys | Applied with |
+|---|---|
+| `MODn/DIO_*`, `MODn/VCPU_*` | `APPLYDIOn` |
+| other `MODn/*` | `APPLYMODn` |
+| `LINECOUNT`, `PIXELCOUNT`, `SAMPLEMODE`, `FRAMEMODE`, `LINESCAN`, `TAPLINES`, `TAPLINEn`, `SHP1/2`, `SHD1/2`, `RAW*` | `APPLYCDS` |
+| `TRIG*`, `EXTCLOCK`, `FANDISABLE` | `APPLYSYSTEM` |
+| `PARAMETERn` | `LOADPARAM <name>` |
+| `LINES`, `LINEn`, `STATES`, `STATEn/*`, `PARAMETERS` | `LOADTIMING`, refused during an exposure |
+
+Any other key, such as `BIGBUF`, `CONSTANTn`, `IP` or `PORT`, takes effect only with `load` and is
+refused. A `PARAMETERn` write keeps its parameter name; use `setp` to change only the value.
+Written values last until the next `load`.
 
 ## Raw samples
 

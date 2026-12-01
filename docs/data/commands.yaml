@@ -38,6 +38,10 @@ bin:
   controller: any
   note: "Not implemented: the Archon interface logs `not yet implemented` and returns an error."
 
+config:
+  summary: Read or write any ACF configuration key at runtime, applying only what changed
+  controller: archon
+
 close:
   summary: Disconnect from the controller
   controller: any
@@ -99,7 +103,7 @@ power:
   controller: any
 
 raw:
-  summary: Read or write the Archon configuration memory directly
+  summary: Configure and retrieve pre-CDS raw samples
   controller: archon
 
 readacf:

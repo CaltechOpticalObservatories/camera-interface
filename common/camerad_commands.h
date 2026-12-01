@@ -66,7 +66,7 @@ const std::vector<std::string> CAMERAD_SYNTAX = {
                                                   CAMERAD_BOI+" ?|<chan>|<dev#> [full|<nskip1> <nread1> [<nskip2> <nread2> [...]]]]",
                                                   CAMERAD_BUFFER+" ? | <dev#> | <chan> [ <bytes> | <cols> <rows> ]",
                                                   CAMERAD_CLOSE,
-                                                  CAMERAD_CONFIG,
+                                                  CAMERAD_CONFIG+" [ ? | <KEY> [...] | <KEY>=<VAL> [...] | list [<glob>] | diff ]",
                                                   CAMERAD_DATACUBE+" [ true | false ]",
                                                   CAMERAD_ECHO,
                                                   CAMERAD_EXPOSE,

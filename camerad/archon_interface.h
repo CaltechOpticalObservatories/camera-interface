@@ -72,10 +72,12 @@ namespace Camera {
       long sensor(const std::string &args, std::string &retstring);
       long autofetch_mode(const std::string &args, std::string &retstring);
       long acfmode(const std::string &args, std::string &retstring);
+      long config(const std::string &args, std::string &retstring);
 
       char* get_framebuf() { return controller->framebuf; }
 
       bool is_autofetch_mode{false};
+      std::atomic<bool> is_exposing{false};
 
       /** @var     controller
        *  @brief   for hardware operations with the Archon controller

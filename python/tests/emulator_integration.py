@@ -73,6 +73,34 @@ def check_raw_needs_enabling(camera: camera_interface.Camera) -> None:
     raise CheckFailed("raw read was accepted with RAWENABLE=0")
 
 
+def config_values(reply: str) -> dict[str, str]:
+    """Parse KEY=VALUE reply lines."""
+    return dict(line.split("=", 1) for line in reply.splitlines() if line)
+
+
+def check_runtime_config(camera: camera_interface.Camera) -> None:
+    """Confirm config writes a batch, reports the drift from the ACF, and rejects a typo whole."""
+    original = config_values(camera.controller_cmd("config", "SHP1 MOD4/SLOWSLEWRATE1"))
+
+    written = config_values(camera.controller_cmd("config", "SHP1=161 MOD4/SLOWSLEWRATE1=101"))
+    check(written == {"SHP1": "161", "MOD4/SLOWSLEWRATE1": "101"}, f"unexpected write reply {written}")
+
+    drift = camera.controller_cmd("config", "diff")
+    check(f"SHP1=161\tACF={original['SHP1']}" in drift, f"diff did not report SHP1: {drift!r}")
+
+    try:
+        camera.controller_cmd("config", "SHP1=170 NOSUCHKEY=1")
+    except RuntimeError:
+        pass
+    else:
+        raise CheckFailed("a batch with an unknown key was accepted")
+    check(config_values(camera.controller_cmd("config", "SHP1"))["SHP1"] == "161",
+          "a rejected batch still wrote SHP1")
+
+    camera.controller_cmd("config", " ".join(f"{key}={value}" for key, value in original.items()))
+    check(camera.controller_cmd("config", "diff") == "", "restoring the ACF values left a diff")
+
+
 def check_raw_streams_apart(camera: camera_interface.Camera,
                             fits_dir: pathlib.Path,
                             image_files: list[pathlib.Path]) -> None:
@@ -128,6 +156,7 @@ def run(config_path: str, fits_dir: pathlib.Path, expected_instrument: str,
 
     check_introspection(camera)
     check_raw_needs_enabling(camera)
+    check_runtime_config(camera)
 
     camera.expose("1")
 

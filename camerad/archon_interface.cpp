@@ -109,6 +109,10 @@ namespace Camera {
       return this->raw(args, retstring);
     }
     else
+    if ( cmd == CAMERAD_CONFIG ) {
+      return this->config(args, retstring);
+    }
+    else
     if ( cmd == "autofetch_mode" ) {
       return this->autofetch_mode(args, retstring);
     }
@@ -499,9 +503,11 @@ namespace Camera {
 
     int nseq_remaining = nseq;
 
+    this->is_exposing = true;
     while (nseq_remaining-- > 0) {
       do_expose();
     }
+    this->is_exposing = false;
 
     this->end_exposure();
 
@@ -1051,6 +1057,73 @@ namespace Camera {
     return ERROR;
   }
   /***** Camera::ArchonInterface::raw ****************************************/
+
+
+  /***** Camera::ArchonInterface::config *************************************/
+  /**
+   * @brief      read or write Archon configuration memory at runtime
+   * @param[in]  args       "<KEY> [...]" | "<KEY>=<VAL> [...]" | "list [<glob>]" | "diff"
+   * @param[out] retstring  KEY=VALUE lines
+   * @return     ERROR | NO_ERROR | HELP
+   *
+   */
+  long ArchonInterface::config(const std::string &args, std::string &retstring) {
+    const std::string function("Camera::ArchonInterface::config");
+
+    if (args.empty() || args=="?" || args=="help") {
+      retstring = CAMERAD_CONFIG;
+      retstring.append( " [ <KEY> [...] | <KEY>=<VAL> [...] | list [<glob>] | diff ]\n" );
+      retstring.append( "  <KEY> ...           read keys from configuration memory\n" );
+      retstring.append( "  <KEY>=<VAL> ...     write keys, then apply each affected target once\n" );
+      retstring.append( "  list [<glob>]       report keys matching glob, e.g. MOD9/*\n" );
+      retstring.append( "  diff                report keys whose value differs from the ACF file\n" );
+      retstring.append( "  Values last until the next load\n" );
+      return HELP;
+    }
+
+    std::vector<std::string> tokens;
+    Tokenize(args, tokens, " ");
+
+    try {
+      if (tokens.at(0) == "list") {
+        retstring = this->controller->list_config(tokens.size() > 1 ? tokens.at(1) : "*");
+        return NO_ERROR;
+      }
+      if (tokens.at(0) == "diff") {
+        retstring = this->controller->diff_config();
+        return NO_ERROR;
+      }
+
+      if (tokens.at(0).find('=') == std::string::npos) {
+        retstring = this->controller->read_config(tokens);
+        return NO_ERROR;
+      }
+
+      ArchonController::config_pairs_t pairs;
+      for (const auto &token : tokens) {
+        const auto equals = token.find('=');
+        if (equals == std::string::npos || equals == 0) {
+          throw std::runtime_error("expected KEY=VALUE, got "+token);
+        }
+        pairs.emplace_back(token.substr(0, equals), token.substr(equals + 1));
+      }
+
+      retstring = this->controller->set_config(pairs, !this->is_exposing);
+
+      const auto selected = this->controller->modemap.find(this->controller->selectedmode);
+      if (selected != this->controller->modemap.end() &&
+          this->set_image_geometry(&selected->second) != NO_ERROR) {
+        throw std::runtime_error("updating image geometry");
+      }
+    }
+    catch (const std::exception &e) {
+      return fail(function, retstring, e.what());
+    }
+
+    logwrite(function, retstring);
+    return NO_ERROR;
+  }
+  /***** Camera::ArchonInterface::config *************************************/
 
 
   /***** Camera::ArchonInterface::heater **************************************/

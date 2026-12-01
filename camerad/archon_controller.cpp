@@ -10,10 +10,12 @@
 #include <string_view>
 
 #include "archon_controller.h"
+#include "archon_config_keys.h"
 #include "archon_interface.h"
 #include <algorithm>
 
 #include <array>
+#include <fnmatch.h>
 #include <cfenv>
 #include <cmath>
 
@@ -512,6 +514,7 @@ namespace Camera {
 
     const auto info = get_bias_config(mod, chan);
     std::ostringstream oss;
+    config_pairs_t pairs;
 
     for (const auto &[field, value] : fields) {
       if (field == BiasField::ENABLE && !info.bank.has_enable) {
@@ -536,13 +539,10 @@ namespace Camera {
           throw std::runtime_error(oss.str());
         }
       }
-      bool changed = false;
-      this->write_config_key(bias_key(mod, info, field).c_str(), value.c_str(), changed);
+      pairs.emplace_back(bias_key(mod, info, field), value);
     }
 
-    if (this->send_cmd(make_applymod_command(mod)) != NO_ERROR) {
-      throw std::runtime_error("applying module "+std::to_string(mod));
-    }
+    this->set_config(pairs, true);
 
     retstring = read_bias_channel(mod, chan);
     logwrite(function, retstring);
@@ -1493,6 +1493,8 @@ namespace Camera {
     this->is_firmwareloaded=false;
 
     this->modemap.clear();                       // file is open, clear all modes
+    this->configmap.clear();
+    this->parammap.clear();
 
     linecount = 0;                               // init Archon configuration line number
 
@@ -1837,6 +1839,9 @@ namespace Camera {
         this->parse_tapinfo(modeinfo);
       }
 
+      this->acf_values.clear();
+      for (const auto &[key, entry] : this->configmap) this->acf_values[key] = entry.value;
+
       // add to systemkeys keyword database
       //
       std::stringstream keystr;
@@ -1870,20 +1875,7 @@ namespace Camera {
     const std::string function("Camera::ArchonController::load_mode_settings");
 
     try {
-      this->get_configmap_value("SAMPLEMODE", mode->samplemode);
-
-      // 32-bit sample mode doubles the width of every pixel the Archon delivers
-      this->interface->camera_info.bitpix = (mode->samplemode == 1) ? 32 : 16;
-
-      this->get_configmap_value("BIGBUF", mode->bigbuf);
-      this->get_configmap_value("FRAMEMODE", mode->geometry.framemode);
-      this->get_configmap_value("RAWENABLE", mode->rawenable);
-      this->get_configmap_value("RAWENABLE", this->rawinfo.enable);
-      this->get_configmap_value("RAWSEL", this->rawinfo.adchan);
-      this->get_configmap_value("RAWSAMPLES", this->rawinfo.samples);
-      this->get_configmap_value("RAWSTARTLINE", this->rawinfo.startline);
-      this->get_configmap_value("RAWENDLINE", this->rawinfo.endline);
-      this->get_configmap_value("RAWSTARTPIXEL", this->rawinfo.startpixel);
+      this->refresh_derived_state(mode);
 
       // Read geometry from the mode's configmap (not the global one) since each
       // mode section can override LINECOUNT/PIXELCOUNT
@@ -2520,7 +2512,7 @@ namespace Camera {
       return ERROR;
     }
 
-    bool changed = false;
+    config_pairs_t pairs;
     for (size_t i = 0; i < tokens.size(); i += 2) {
       std::string key = tokens[i];
       std::transform(key.begin(), key.end(), key.begin(), ::toupper);
@@ -2529,27 +2521,17 @@ namespace Camera {
         retstring = "unknown RAW key: "+key;
         return ERROR;
       }
-      if (this->write_config_key(key.c_str(), tokens[i+1].c_str(), changed) != NO_ERROR) {
-        retstring = "failed writing "+key;
-        return ERROR;
-      }
+      pairs.emplace_back(key, tokens[i+1]);
     }
 
-    // Archon has no way to report whether a pending config write has already
-    // been applied, so always APPLYCDS instead of trying to infer if it's needed
-    if (this->send_cmd(APPLYCDS) != NO_ERROR) {
-      logwrite(function, "ERROR applying RAW configuration");
-      retstring = "failed to apply";
+    try {
+      this->set_config(pairs, true);
+    }
+    catch (const std::exception &e) {
+      logwrite(function, "ERROR "+std::string(e.what()));
+      retstring = e.what();
       return ERROR;
     }
-
-    // refresh cached geometry from the now-updated configmap
-    this->get_configmap_value("RAWENABLE", this->rawinfo.enable);
-    this->get_configmap_value("RAWSEL", this->rawinfo.adchan);
-    this->get_configmap_value("RAWSAMPLES", this->rawinfo.samples);
-    this->get_configmap_value("RAWSTARTLINE", this->rawinfo.startline);
-    this->get_configmap_value("RAWENDLINE", this->rawinfo.endline);
-    this->get_configmap_value("RAWSTARTPIXEL", this->rawinfo.startpixel);
 
     return this->get_raw_config(retstring);
   }
@@ -3004,6 +2986,148 @@ namespace Camera {
     return ( write_config_key(key, newvaluestr.str().c_str(), changed) );
   }
   /***** Camera::ArchonController::write_config_key ***************************/
+
+
+  /***** Camera::ArchonController::set_config *********************************/
+  /**
+   * @brief      write a batch of configuration keys, then activate each once
+   * @details    Every key is validated before anything is written, so a bad
+   *             key leaves the controller untouched. Each distinct apply
+   *             command is sent once, after all writes.
+   * @param[in]  pairs         KEY, VALUE pairs using the ACF's key names
+   * @param[in]  allow_timing  false refuses keys that need LOADTIMING
+   * @return     the written keys as KEY=VALUE lines
+   * @throws     std::runtime_error
+   */
+  std::string ArchonController::set_config(const config_pairs_t &pairs, bool allow_timing) {
+    if (!this->is_firmwareloaded) throw std::runtime_error("no firmware loaded");
+    if (!this->archon.isconnected()) throw std::runtime_error("connection not open to controller");
+    if (pairs.empty()) throw std::runtime_error("expected KEY=VALUE");
+
+    std::vector<std::string> commands;
+    for (const auto &[key, value] : pairs) {
+      const auto entry = this->configmap.find(key);
+      if (entry == this->configmap.end()) throw std::runtime_error(key+" not in configuration");
+
+      std::string command = ArchonConfigKeys::apply_command(key, value);
+      if (ArchonConfigKeys::is_timing_command(command) && !allow_timing) {
+        throw std::runtime_error(key+" needs LOADTIMING, refused during an exposure");
+      }
+      if (ArchonConfigKeys::is_indexed(key, "PARAMETER") &&
+          ArchonConfigKeys::parameter_name(value) != ArchonConfigKeys::parameter_name(entry->second.value)) {
+        throw std::runtime_error(key+" cannot rename its parameter");
+      }
+      if (std::find(commands.begin(), commands.end(), command) == commands.end()) {
+        commands.push_back(std::move(command));
+      }
+    }
+
+    // LOADTIMING also loads every parameter
+    if (std::find(commands.begin(), commands.end(), LOADTIMING) != commands.end()) {
+      const auto is_loadparam = [](const std::string &command) { return command.rfind("LOADPARAM ", 0) == 0; };
+      commands.erase(std::remove_if(commands.begin(), commands.end(), is_loadparam), commands.end());
+    }
+
+    std::vector<std::string> keys;
+    keys.reserve(pairs.size());
+    for (const auto &[key, value] : pairs) {
+      bool changed = false;
+      if (this->write_config_key(key.c_str(), value.c_str(), changed) != NO_ERROR) {
+        throw std::runtime_error("writing "+key);
+      }
+      if (ArchonConfigKeys::is_indexed(key, "PARAMETER")) {
+        this->parammap[ArchonConfigKeys::parameter_name(value)].value = value.substr(value.find('=') + 1);
+      }
+      keys.push_back(key);
+    }
+
+    for (const auto &command : commands) {
+      if (this->send_cmd(command) != NO_ERROR) throw std::runtime_error(command+" failed");
+    }
+
+    const auto selected = this->modemap.find(this->selectedmode);
+    this->refresh_derived_state(selected == this->modemap.end() ? nullptr : &selected->second);
+
+    return this->read_config(keys);
+  }
+  /***** Camera::ArchonController::set_config *********************************/
+
+
+  /***** Camera::ArchonController::read_config ********************************/
+  /**
+   * @brief      report configuration keys as KEY=VALUE lines
+   * @throws     std::runtime_error for a key not in the configuration
+   */
+  std::string ArchonController::read_config(const std::vector<std::string> &keys) const {
+    std::string reply;
+    for (const auto &key : keys) {
+      const auto entry = this->configmap.find(key);
+      if (entry == this->configmap.end()) throw std::runtime_error(key+" not in configuration");
+      reply += key + "=" + entry->second.value + "\n";
+    }
+    return reply;
+  }
+  /***** Camera::ArchonController::read_config ********************************/
+
+
+  /***** Camera::ArchonController::list_config ********************************/
+  /**
+   * @brief      report every configuration key matching a shell glob
+   */
+  std::string ArchonController::list_config(const std::string &pattern) const {
+    std::string reply;
+    for (const auto &[key, entry] : this->configmap) {
+      if (fnmatch(pattern.c_str(), key.c_str(), 0) == 0) reply += key + "=" + entry.value + "\n";
+    }
+    return reply;
+  }
+  /***** Camera::ArchonController::list_config ********************************/
+
+
+  /***** Camera::ArchonController::diff_config ********************************/
+  /**
+   * @brief      report keys whose live value differs from the ACF file
+   * @details    One line per key, "KEY=<live>" then a tab and "ACF=<file>".
+   */
+  std::string ArchonController::diff_config() const {
+    std::string reply;
+    for (const auto &[key, entry] : this->configmap) {
+      const auto file = this->acf_values.find(key);
+      if (file != this->acf_values.end() && file->second != entry.value) {
+        reply += key + "=" + entry.value + "\tACF=" + file->second + "\n";
+      }
+    }
+    return reply;
+  }
+  /***** Camera::ArchonController::diff_config ********************************/
+
+
+  /***** Camera::ArchonController::refresh_derived_state **********************/
+  /**
+   * @brief      re-read the values camerad caches from configuration memory
+   * @param[in]  mode  mode to refresh, or nullptr when none is selected
+   */
+  void ArchonController::refresh_derived_state(modeinfo_t* mode) {
+    this->get_configmap_value("RAWENABLE", this->rawinfo.enable);
+    this->get_configmap_value("RAWSEL", this->rawinfo.adchan);
+    this->get_configmap_value("RAWSAMPLES", this->rawinfo.samples);
+    this->get_configmap_value("RAWSTARTLINE", this->rawinfo.startline);
+    this->get_configmap_value("RAWENDLINE", this->rawinfo.endline);
+    this->get_configmap_value("RAWSTARTPIXEL", this->rawinfo.startpixel);
+
+    if (mode == nullptr) return;
+
+    this->get_configmap_value("SAMPLEMODE", mode->samplemode);
+    // 32-bit sample mode doubles the width of every pixel the Archon delivers
+    this->interface->camera_info.bitpix = (mode->samplemode == 1) ? 32 : 16;
+
+    this->get_configmap_value("BIGBUF", mode->bigbuf);
+    this->get_configmap_value("FRAMEMODE", mode->geometry.framemode);
+    this->get_configmap_value("RAWENABLE", mode->rawenable);
+    this->get_configmap_value("LINECOUNT", mode->geometry.linecount);
+    this->get_configmap_value("PIXELCOUNT", mode->geometry.pixelcount);
+  }
+  /***** Camera::ArchonController::refresh_derived_state **********************/
 
 
   /***** Camera::ArchonController::parse_system_configuration *****************/

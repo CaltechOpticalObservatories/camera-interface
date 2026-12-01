@@ -1,0 +1,41 @@
+#include "gtest/gtest.h"
+#include "../camerad/archon_config_keys.h"
+
+using Camera::ArchonConfigKeys::apply_command;
+
+TEST(ArchonConfigKeysTest, ModuleKeysApplyTheirModule) {
+  EXPECT_EQ(apply_command("MOD9/LVHC_V1", "3.3"), "APPLYMOD08");
+  EXPECT_EQ(apply_command("MOD11/CLAMP1", "0"), "APPLYMOD0A");
+}
+
+TEST(ArchonConfigKeysTest, DioAndVcpuKeysApplyDio) {
+  EXPECT_EQ(apply_command("MOD3/DIO_SOURCE1", "1"), "APPLYDIO02");
+  EXPECT_EQ(apply_command("MOD3/VCPU_INREG0", "1"), "APPLYDIO02");
+}
+
+TEST(ArchonConfigKeysTest, CdsKeysApplyCds) {
+  for (const auto *key : {"LINECOUNT", "PIXELCOUNT", "SAMPLEMODE", "TAPLINE3", "RAWSEL", "SHD2"}) {
+    EXPECT_EQ(apply_command(key, "1"), "APPLYCDS") << key;
+  }
+}
+
+TEST(ArchonConfigKeysTest, TimingKeysLoadTiming) {
+  for (const auto *key : {"LINES", "LINE12", "STATES", "STATE3/NAME", "STATE3/MOD2", "PARAMETERS"}) {
+    EXPECT_EQ(apply_command(key, "x"), "LOADTIMING") << key;
+  }
+}
+
+TEST(ArchonConfigKeysTest, ParameterLoadsByName) {
+  EXPECT_EQ(apply_command("PARAMETER4", "Exptime=100"), "LOADPARAM Exptime");
+  EXPECT_THROW(apply_command("PARAMETER4", "100"), std::runtime_error);
+}
+
+TEST(ArchonConfigKeysTest, SystemKeysApplySystem) {
+  EXPECT_EQ(apply_command("TRIGOUTFORCE", "1"), "APPLYSYSTEM");
+}
+
+TEST(ArchonConfigKeysTest, KeysNeedingFullApplyAreRefused) {
+  for (const auto *key : {"IP", "PORT", "BIGBUF", "CONSTANT2", "CONSTANTS", "BACKPLANE_TYPE", "LINESX"}) {
+    EXPECT_THROW(apply_command(key, "1"), std::runtime_error) << key;
+  }
+}
