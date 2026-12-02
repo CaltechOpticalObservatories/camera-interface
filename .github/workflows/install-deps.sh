@@ -12,7 +12,7 @@ packages=(
   libcurl4-openssl-dev
   libgtest-dev
   nlohmann-json3-dev
-  libzmq3-dev
+  cppzmq-dev
   libboost-thread-dev
   libboost-chrono-dev
 )

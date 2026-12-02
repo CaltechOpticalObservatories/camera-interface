@@ -68,6 +68,8 @@ If you encounter any problems or have questions about this project, please open 
 
    ImageStreamIO's `Config.cmake` files install directly under `<prefix>/lib/cmake/` rather than the conventional `<prefix>/lib/cmake/ImageStreamIO/`. The build looks in `/usr/local/lib/cmake`, where the steps above put them; for any other prefix, pass `-DImageStreamIO_DIR=<prefix>/lib/cmake`.
 
+   The ZeroMQ output (`ZMQ_ENABLED`) needs `-DENABLE_ZMQ_OUTPUT=ON` and `cppzmq-dev` (packaged on Debian and Ubuntu).
+
    To build the Python module (see [Python Module](#python-module) below), add `-DBUILD_PYTHON_MODULE=ON`. It is off by default, so builds that don't want it never need pybind11. To install it into an environment rather than build it here, see [Installing with pip](#installing-with-pip) instead, which fetches pybind11 itself:
 
     ```bash
@@ -255,11 +257,11 @@ $ python python/examples/raw_channel_sweep.py --config lris2.cfg --fits-dir /tmp
 
 ## Frame Outputs
 
-Every instrument publishes each acquired frame to one or more outputs, configured entirely via `.cfg` file keys (`Camera::Interface::configure_frame_outputs()` builds them from `Camera::apply_config_overrides()`, called once at startup for every instrument). Both outputs are independent; either, both, or neither can be enabled per instrument.
+Every instrument publishes each acquired frame to one or more outputs, configured entirely via `.cfg` file keys (`Camera::Interface::configure_frame_outputs()` builds them from `Camera::apply_config_overrides()`, called once at startup for every instrument). The outputs are independent; any combination can be enabled per instrument.
 
 ### Streams
 
-Every frame carries an optional stream name so that one exposure can deliver outputs of different geometry without them colliding. The primary image leaves it empty; an Archon `raw read` sets it to `raw`. FITS appends the name to the filename (`image_00000123_raw.fits`) and shared memory appends it to the segment name (`camera_raw`), so a RAW capture neither overwrites the image file nor resizes the image stream.
+Every frame carries an optional stream name so that one exposure can deliver outputs of different geometry without them colliding. The primary image leaves it empty; an Archon `raw read` sets it to `raw`. FITS appends the name to the filename (`image_00000123_raw.fits`) shared memory appends it to the segment name (`camera_raw`), and ZeroMQ to the topic (`camera.raw`), so a RAW capture neither overwrites the image file nor resizes the image stream.
 
 ### FITS
 
@@ -294,6 +296,23 @@ $ python python/examples/shm_read_frames.py --segment camera --count 10
 ```
 
 It needs numpy and `ImageStreamIOWrap`, the Python wrapper from the ImageStreamIO source tree, built with `-DPYTHON_WRAPPER=ON`; the wrapper is not on PyPI.
+
+### ZeroMQ
+
+Publishes each frame and its FITS header on a ZeroMQ PUB socket, so any number of remote readers can subscribe over TCP. Requires building with `-DENABLE_ZMQ_OUTPUT=ON` and `cppzmq-dev`; without the flag `ZMQ_ENABLED=yes` logs a warning and is skipped.
+
+| Key            | Default        | Meaning                                                        |
+|----------------|----------------|----------------------------------------------------------------|
+| `ZMQ_ENABLED`  | `no`           | Enable the ZeroMQ writer                                       |
+| `ZMQ_ENDPOINT` | `tcp://*:5556` | Endpoint the PUB socket binds                                  |
+| `ZMQ_TOPIC`    | `camera`       | Topic prefix for this camera's streams                         |
+| `ZMQ_SEND_HWM` | `4`            | Frames queued per subscriber before new frames are dropped     |
+
+Each message is `[topic, JSON metadata, pixels]`; the full wire format is in the [frame output docs](https://caltechopticalobservatories.github.io/camera-interface/configuration/frame-outputs.html#zeromq). `python/examples/zmq_read_frames.py` is a reader that needs only pyzmq and numpy (astropy to save FITS):
+
+```bash
+$ python python/examples/zmq_read_frames.py --endpoint tcp://camera-host:5556 --fits-dir /tmp/frames
+```
 
 ## Exposure Time
 

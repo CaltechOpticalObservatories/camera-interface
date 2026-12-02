@@ -29,6 +29,7 @@ endif ()
 # (https://github.com/milk-org/ImageStreamIO) isn't packaged for common
 # distros and must be built from source
 option(ENABLE_SHM_OUTPUT "Build shared-memory output support (requires ImageStreamIO)" OFF)
+option(ENABLE_ZMQ_OUTPUT "Build ZeroMQ frame output support (requires cppzmq)" OFF)
 # ----------------------------------------------------------------------------
 
 # un-comment the following to log verbose debug messages

@@ -15,7 +15,6 @@
 #include <mutex>
 #include <map>
 #include <condition_variable>
-#include <zmqpp/zmqpp.hpp>
 #include <nlohmann/json.hpp>
 
 #include "logentry.h"

@@ -42,6 +42,16 @@ if(ENABLE_SHM_OUTPUT)
   endif()
 endif()
 
+if(ENABLE_ZMQ_OUTPUT)
+  find_package(cppzmq REQUIRED)
+
+  add_library(zmq_writer STATIC
+          ${PROJECT_UTILS_DIR}/zmq_writer.cpp
+  )
+  target_include_directories(zmq_writer PRIVATE ${PROJECT_BASE_DIR}/common ${PROJECT_BASE_DIR}/utils)
+  target_link_libraries(zmq_writer nlohmann_json::nlohmann_json cppzmq)
+endif()
+
 add_library(fits_writer STATIC
         ${PROJECT_UTILS_DIR}/fits_writer.cpp
 )
@@ -66,6 +76,10 @@ target_link_libraries(frame_output_factory
 if(ENABLE_SHM_OUTPUT)
   target_link_libraries(frame_output_factory shared_memory_writer)
   target_compile_definitions(frame_output_factory PRIVATE CAMERAD_HAVE_SHM)
+endif()
+if(ENABLE_ZMQ_OUTPUT)
+  target_link_libraries(frame_output_factory zmq_writer)
+  target_compile_definitions(frame_output_factory PRIVATE CAMERAD_HAVE_ZMQ)
 endif()
 
 if(CAMERAD_BUILD_TOOLS)

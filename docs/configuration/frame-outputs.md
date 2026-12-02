@@ -1,7 +1,7 @@
 # Frame output keys
 
 Every instrument publishes each acquired frame to zero or more outputs, built at startup from these
-keys. The two outputs are independent: either, both or neither can be enabled.
+keys. The outputs are independent: any combination can be enabled.
 
 ## FITS
 
@@ -60,3 +60,94 @@ python python/examples/shm_read_frames.py --segment camera --count 10
 
 It needs numpy and `ImageStreamIOWrap`, the Python wrapper from the ImageStreamIO source tree built
 with `-DPYTHON_WRAPPER=ON`. The wrapper is not on PyPI.
+
+## ZeroMQ
+
+Publishes each frame and its FITS header on a [ZeroMQ](https://zeromq.org) PUB socket, so any
+number of readers on other hosts can subscribe over TCP. Needs a build with
+`-DENABLE_ZMQ_OUTPUT=ON` and `cppzmq-dev`.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `ZMQ_ENABLED` | `no` | Enable the ZeroMQ writer |
+| `ZMQ_ENDPOINT` | `tcp://*:5556` | Endpoint the PUB socket binds |
+| `ZMQ_TOPIC` | `camera` | Topic prefix for this camera's streams |
+| `ZMQ_SEND_HWM` | `4` | Frames queued per subscriber before new frames are dropped |
+
+Sends never block readout: a frame that does not fit in a subscriber's queue is dropped for that
+subscriber and counted in `output_status()`. PUB delivers nothing sent before a subscriber
+connected, so connect before starting the exposure.
+
+### Wire format
+
+Wire format version 1. Each frame is one multipart message of three parts:
+
+| Part | Content |
+|---|---|
+| topic | `ZMQ_TOPIC` for the image; `ZMQ_TOPIC.<stream>` for other streams, e.g. `camera.raw`. Subscribing to `ZMQ_TOPIC` receives all of them. |
+| metadata | UTF-8 JSON object, below |
+| pixels | Raw pixels, row-major, little-endian, exactly `height * width * itemsize` bytes |
+
+```json
+{
+  "version": 1,
+  "type": "frame",
+  "frame_number": 12,
+  "sequence_number": 340,
+  "timestamp": 1764600000123456,
+  "stream": "",
+  "shape": [516, 2048],
+  "dtype": "<u2",
+  "header": [["EXPTIME", 1.5, "exposure time in s"], ["OBJECT", "dark", ""]]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `version` | Wire format version; a reader should reject versions it does not know |
+| `type` | `frame`, or `end_exposure` |
+| `frame_number` | Controller frame number |
+| `sequence_number` | Per-stream counter |
+| `timestamp` | Controller timestamp |
+| `stream` | Stream name; empty for the image |
+| `shape` | `[height, width]`, numpy order |
+| `dtype` | numpy dtype string: `<u2` or `<u4` |
+| `header` | FITS cards as `[keyword, value, comment]`, exposure keys then per-frame keys; values are JSON numbers, booleans or strings |
+
+When an exposure command finishes, a two-part message `[ZMQ_TOPIC, {"version": 1, "type": "end_exposure"}]`
+follows its last frame, so a reader can close a cube or sequence.
+
+### Reading frames in Python
+
+The format needs only pyzmq and numpy:
+
+```python
+import json
+import numpy as np
+import zmq
+
+socket = zmq.Context().socket(zmq.SUB)
+socket.connect("tcp://camera-host:5556")
+socket.subscribe("camera")
+while True:
+    topic, metadata, *pixels = socket.recv_multipart()
+    meta = json.loads(metadata)
+    if meta["type"] == "end_exposure":
+        continue
+    image = np.frombuffer(pixels[0], dtype=meta["dtype"]).reshape(meta["shape"])
+```
+
+With astropy, the header and pixels make a FITS file in one line:
+
+```python
+from astropy.io import fits
+
+fits.PrimaryHDU(image, fits.Header([tuple(card) for card in meta["header"]])).writeto("frame.fits")
+```
+
+`python/examples/zmq_read_frames.py` wraps this as a generator, prints each frame, and saves FITS
+files with `--fits-dir`:
+
+```bash
+python python/examples/zmq_read_frames.py --endpoint tcp://camera-host:5556 --count 10
+```
