@@ -53,7 +53,7 @@ from the command interface.
 can be tried without editing the ACF and loading it again. Keys use the ACF's own names.
 
 ```
-config [ <KEY> [...] | <KEY>=<VAL> [...] | list [<glob>] | diff ]
+config [ <KEY> [...] | <KEY>=<VAL> [...] | list [<glob>] | diff | constant <NAME>[=<VAL>] ]
 ```
 
 | Form | Effect |
@@ -62,6 +62,7 @@ config [ <KEY> [...] | <KEY>=<VAL> [...] | list [<glob>] | diff ]
 | `config <KEY>=<VAL> ...` | Write the keys, then send each apply command the batch needs once |
 | `config list [<glob>]` | Report every key matching the glob, e.g. `config list MOD9/*` |
 | `config diff` | Report each key whose value differs from the ACF file, as `KEY=<live>` then a tab and `ACF=<file>` |
+| `config constant <NAME>[=<VAL>]` | Read or write the constant `NAME` without knowing which `CONSTANTn` holds it |
 
 Every key in a batch is checked before anything is written, so one unknown key rejects the batch.
 The apply command follows the key:
@@ -74,10 +75,23 @@ The apply command follows the key:
 | `TRIG*`, `EXTCLOCK`, `FANDISABLE` | `APPLYSYSTEM` |
 | `PARAMETERn` | `LOADPARAM <name>` |
 | `LINES`, `LINEn`, `STATES`, `STATEn/*`, `PARAMETERS` | `LOADTIMING`, refused during an exposure |
+| `CONSTANTn` | whatever the keys that use the constant need |
 
-Any other key, such as `BIGBUF`, `CONSTANTn`, `IP` or `PORT`, takes effect only with `load` and is
-refused. A `PARAMETERn` write keeps its parameter name; use `setp` to change only the value.
-Written values last until the next `load`.
+A constant takes effect where it is used, such as a clock level, slew rate or clamp, so a
+`CONSTANTn` write re-applies every key whose value names it: `APPLYMODn` for module keys and
+`LOADTIMING` for `STATEn/*` levels, which is refused during an exposure. A constant nothing uses is
+only written. For example, with `MOD4/FASTSLEWRATE1=FASTSLEW`:
+
+```
+$ config constant FASTSLEW=750
+CONSTANT1=FASTSLEW=750
+```
+
+writes `CONSTANT1` and sends `APPLYMOD03`.
+
+Any other key, such as `BIGBUF`, `IP` or `PORT`, takes effect only with `load` and is refused.
+`PARAMETERn` and `CONSTANTn` writes keep the name they define; use `setp` to change only a
+parameter's value. Written values last until the next `load`.
 
 ## Raw samples
 
@@ -176,8 +190,12 @@ verbatim beside the type of every slot it could refer to, leaving the reader to 
 ## Bias voltages
 
 ```
-bias [ list [<mod>] | <mod> <chan> [ <volts> | <FIELD> <VAL> ... ] ]
+bias [ list [<mod>] | <channel> [ <volts> | <FIELD> <VAL> ... ] ]
 ```
+
+`<channel>` is either `<mod> <chan>` or the channel's `LABEL`, quoted when it contains spaces:
+`bias "Bias Gate" 2.4` and `bias 10 1 2.4` set the same key. A label that matches no channel, or
+more than one, is refused.
 
 A bias board's channels fall into banks that share a key prefix, and the banks differ in what they
 carry, so a channel is addressed by a number that spans the whole board:
@@ -213,6 +231,25 @@ The high-current channels carry the two extra fields, the low-current ones do no
 Values come from configuration memory, so they report what the board was asked for rather than a
 measurement of what it is doing.
 :::
+
+## Clock channels
+
+```
+clock [ list [<mod>] | <channel> [ on | off ] ]
+```
+
+`<channel>` is `<mod> <chan>` or the channel's `MODm/LABELi`, quoted when it contains spaces. A
+clock channel is any pair of `MODm/LABELi` and `MODm/ENABLEi` keys in the loaded ACF, so Driver and
+DriverX boards are handled alike. `on` and `off` write `MODm/ENABLEi` and apply the module.
+
+```
+$ clock "PhiDes Q1" off
+MOD4 chan 2 ENABLE=0 LABEL="PhiDes Q1"
+$ clock list 4
+MOD4 chan 1 ENABLE=1 LABEL="VRstOn"
+MOD4 chan 2 ENABLE=0 LABEL="PhiDes Q1"
+...
+```
 
 ## Heater and sensor
 

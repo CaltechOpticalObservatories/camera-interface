@@ -16,6 +16,7 @@ const std::string CAMERAD_BIAS("bias");
 const std::string CAMERAD_BIN("bin");
 const std::string CAMERAD_BOI("boi");
 const std::string CAMERAD_BUFFER("buffer");
+const std::string CAMERAD_CLOCK("clock");
 const std::string CAMERAD_CLOSE("close");
 const std::string CAMERAD_CONFIG("config");
 const std::string CAMERAD_DATACUBE("datacube");
@@ -61,12 +62,13 @@ const std::vector<std::string> CAMERAD_SYNTAX = {
                                                   CAMERAD_ACFMODE+" [ ? | <name> ]",
                                                   CAMERAD_AUTODIR,
                                                   CAMERAD_BASENAME,
-                                                  CAMERAD_BIAS,
+                                                  CAMERAD_BIAS+" [ ? | list [<mod>] | <mod> <chan> | <label> [ <volts> | <FIELD> <VAL> ... ] ]",
                                                   CAMERAD_BIN+" ? | <axis> [ <binfactor> ]",
                                                   CAMERAD_BOI+" ?|<chan>|<dev#> [full|<nskip1> <nread1> [<nskip2> <nread2> [...]]]]",
                                                   CAMERAD_BUFFER+" ? | <dev#> | <chan> [ <bytes> | <cols> <rows> ]",
+                                                  CAMERAD_CLOCK+" [ ? | list [<mod>] | <mod> <chan> | <label> [ on | off ] ]",
                                                   CAMERAD_CLOSE,
-                                                  CAMERAD_CONFIG+" [ ? | <KEY> [...] | <KEY>=<VAL> [...] | list [<glob>] | diff ]",
+                                                  CAMERAD_CONFIG+" [ ? | <KEY> [...] | <KEY>=<VAL> [...] | list [<glob>] | diff | constant <NAME>[=<VAL>] ]",
                                                   CAMERAD_DATACUBE+" [ true | false ]",
                                                   CAMERAD_ECHO,
                                                   CAMERAD_EXPOSE,

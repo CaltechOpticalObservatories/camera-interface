@@ -73,6 +73,7 @@ namespace Camera {
       long autofetch_mode(const std::string &args, std::string &retstring);
       long acfmode(const std::string &args, std::string &retstring);
       long config(const std::string &args, std::string &retstring);
+      long clock(const std::string &args, std::string &retstring);
 
       char* get_framebuf() { return controller->framebuf; }
 

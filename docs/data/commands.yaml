@@ -38,6 +38,10 @@ bin:
   controller: any
   note: "Not implemented: the Archon interface logs `not yet implemented` and returns an error."
 
+clock:
+  summary: Enable, disable or report a clock driver channel by label or number
+  controller: archon
+
 config:
   summary: Read or write any ACF configuration key at runtime, applying only what changed
   controller: archon

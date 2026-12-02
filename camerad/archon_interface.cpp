@@ -37,6 +37,42 @@ namespace Camera {
       throw std::invalid_argument("unrecognized unit \""+unit+"\", expected s or ms");
     }
 
+    bool is_integer(const std::string &token) {
+      return !token.empty() && std::all_of(token.begin(), token.end(),
+                                            [](unsigned char c) { return std::isdigit(c); });
+    }
+
+    // Split args into channel-address tokens and the rest; a label with spaces is quoted
+    std::vector<std::string> tokenize_with_label(const std::string &args) {
+      std::vector<std::string> tokens;
+      std::string rest = args;
+      if (!args.empty() && args.front() == '"') {
+        const auto close = args.find('"', 1);
+        if (close == std::string::npos) throw std::invalid_argument("unterminated quoted label");
+        tokens.push_back(args.substr(1, close - 1));
+        rest = args.substr(close + 1);
+      }
+      std::vector<std::string> remaining;
+      Tokenize(rest, remaining, " ");
+      tokens.insert(tokens.end(), remaining.begin(), remaining.end());
+      return tokens;
+    }
+
+    // Resolve "<mod> <chan>" or "<label>" at the front of tokens, returning the index after it
+    template <typename Resolve>
+    size_t resolve_channel(const std::vector<std::string> &tokens, Resolve resolve_label,
+                           int &mod, int &chan) {
+      if (tokens.empty()) throw std::runtime_error("expected <mod> <chan> or <label>");
+      if (!is_integer(tokens.at(0))) {
+        std::tie(mod, chan) = resolve_label(tokens.at(0));
+        return 1;
+      }
+      if (tokens.size() < 2) throw std::runtime_error("expected <mod> <chan>");
+      mod  = std::stoi(tokens.at(0));
+      chan = std::stoi(tokens.at(1));
+      return 2;
+    }
+
     ArchonController::BiasField bias_field_from(const std::string &name) {
       std::string mutable_name = name;
       const std::string upper = to_uppercase(mutable_name);
@@ -111,6 +147,10 @@ namespace Camera {
     else
     if ( cmd == CAMERAD_CONFIG ) {
       return this->config(args, retstring);
+    }
+    else
+    if ( cmd == CAMERAD_CLOCK ) {
+      return this->clock(args, retstring);
     }
     else
     if ( cmd == "autofetch_mode" ) {
@@ -239,19 +279,18 @@ namespace Camera {
     // Help
     if (args=="?" || args=="help") {
       retstring = CAMERAD_BIAS;
-      retstring.append( " [ list [<mod>] | <mod> <chan> [ <volts> | <FIELD> <VAL> ... ] ]\n" );
+      retstring.append( " [ list [<mod>] | <channel> [ <volts> | <FIELD> <VAL> ... ] ]\n" );
+      retstring.append( "  <channel> is <mod> <chan> or its LABEL, quoted if it has spaces\n" );
       retstring.append( "  list [<mod>]        report every configured bias channel\n" );
-      retstring.append( "  <mod> <chan>        report one channel's attributes\n" );
-      retstring.append( "  <mod> <chan> <volts>  set the voltage\n" );
+      retstring.append( "  <channel>           report one channel's attributes\n" );
+      retstring.append( "  <channel> <volts>   set the voltage\n" );
       retstring.append( "  Fields: V ORDER ENABLE IL LABEL, set together in one apply\n" );
       return HELP;
     }
 
-    std::vector<std::string> tokens;
-    Tokenize(args, tokens, " ");
-
     try {
-      if (tokens.empty()) throw std::runtime_error("expected <mod> <chan> or list");
+      const auto tokens = tokenize_with_label(args);
+      if (tokens.empty()) throw std::runtime_error("expected <mod> <chan>, <label> or list");
 
       if (tokens.at(0) == "list") {
         const int mod = (tokens.size() > 1) ? std::stoi(tokens.at(1)) : 0;
@@ -260,12 +299,12 @@ namespace Camera {
         return error;
       }
 
-      if (tokens.size() < 2) throw std::runtime_error("expected <mod> <chan>");
+      int mod = 0;
+      int chan = 0;
+      const size_t first = resolve_channel(tokens,
+          [this](const std::string &label) { return this->controller->find_bias_label(label); }, mod, chan);
 
-      const int mod  = std::stoi(tokens.at(0));
-      const int chan = std::stoi(tokens.at(1));
-
-      if (tokens.size() == 2) {
+      if (tokens.size() == first) {
         retstring = this->controller->read_bias_channel(mod, chan);
         logwrite(function, retstring);
         return NO_ERROR;
@@ -274,12 +313,12 @@ namespace Camera {
       std::vector<std::pair<ArchonController::BiasField,std::string>> fields;
 
       // A lone value keeps the original "bias <mod> <chan> <volts>" form
-      if (tokens.size() == 3) {
-        fields.emplace_back(ArchonController::BiasField::VOLTS, tokens.at(2));
+      if (tokens.size() == first + 1) {
+        fields.emplace_back(ArchonController::BiasField::VOLTS, tokens.at(first));
       }
       else {
-        if ((tokens.size()-2) % 2 != 0) throw std::runtime_error("expected <FIELD> <VAL> pairs");
-        for (size_t i=2; i < tokens.size(); i+=2) {
+        if ((tokens.size()-first) % 2 != 0) throw std::runtime_error("expected <FIELD> <VAL> pairs");
+        for (size_t i=first; i < tokens.size(); i+=2) {
           fields.emplace_back(bias_field_from(tokens.at(i)), tokens.at(i+1));
         }
       }
@@ -295,6 +334,59 @@ namespace Camera {
     return error;
   }
   /***** Camera::ArchonInterface::bias ****************************************/
+
+
+  /***** Camera::ArchonInterface::clock ***************************************/
+  /**
+   * @brief      enable or disable a clock driver channel by label or number
+   */
+  long ArchonInterface::clock(const std::string &args, std::string &retstring) {
+    const std::string function("Camera::ArchonInterface::clock");
+
+    if (args.empty() || args=="?" || args=="help") {
+      retstring = CAMERAD_CLOCK;
+      retstring.append( " [ list [<mod>] | <channel> [ on | off ] ]\n" );
+      retstring.append( "  <channel> is <mod> <chan> or its LABEL, quoted if it has spaces\n" );
+      retstring.append( "  list [<mod>]        report every configured clock channel\n" );
+      retstring.append( "  <channel>           report whether the channel is enabled\n" );
+      retstring.append( "  <channel> on|off    write MODm/ENABLEi and apply the module\n" );
+      return HELP;
+    }
+
+    try {
+      const auto tokens = tokenize_with_label(args);
+      if (tokens.empty()) throw std::runtime_error("expected <mod> <chan>, <label> or list");
+
+      if (tokens.at(0) == "list") {
+        retstring = this->controller->list_clocks(tokens.size() > 1 ? std::stoi(tokens.at(1)) : 0);
+        return NO_ERROR;
+      }
+
+      int mod = 0;
+      int chan = 0;
+      const size_t first = resolve_channel(tokens,
+          [this](const std::string &label) { return this->controller->find_clock_label(label); }, mod, chan);
+
+      if (tokens.size() == first) {
+        retstring = this->controller->read_clock(mod, chan);
+        return NO_ERROR;
+      }
+      if (tokens.size() != first + 1) throw std::runtime_error("expected on or off");
+
+      const auto &state = tokens.at(first);
+      if (!caseCompareString(state, "on") && !caseCompareString(state, "off")) {
+        throw std::runtime_error("expected on or off, got "+state);
+      }
+      retstring = this->controller->set_clock(mod, chan, caseCompareString(state, "on"));
+    }
+    catch (const std::exception &e) {
+      return fail(function, retstring, e.what());
+    }
+
+    logwrite(function, retstring);
+    return NO_ERROR;
+  }
+  /***** Camera::ArchonInterface::clock ***************************************/
 
 
   /***** Camera::ArchonInterface::bin *****************************************/
@@ -1077,6 +1169,7 @@ namespace Camera {
       retstring.append( "  <KEY>=<VAL> ...     write keys, then apply each affected target once\n" );
       retstring.append( "  list [<glob>]       report keys matching glob, e.g. MOD9/*\n" );
       retstring.append( "  diff                report keys whose value differs from the ACF file\n" );
+      retstring.append( "  constant <NAME>[=<VAL>]  read or write a constant by name, re-applying what uses it\n" );
       retstring.append( "  Values last until the next load\n" );
       return HELP;
     }
@@ -1094,18 +1187,29 @@ namespace Camera {
         return NO_ERROR;
       }
 
-      if (tokens.at(0).find('=') == std::string::npos) {
+      ArchonController::config_pairs_t pairs;
+      if (tokens.at(0) == "constant") {
+        if (tokens.size() != 2) throw std::runtime_error("expected constant <NAME>[=<VAL>]");
+        const auto &definition = tokens.at(1);
+        const auto key = this->controller->constant_key(definition.substr(0, definition.find('=')));
+        if (definition.find('=') == std::string::npos) {
+          retstring = this->controller->read_config({key});
+          return NO_ERROR;
+        }
+        pairs.emplace_back(key, definition);
+      }
+      else if (tokens.at(0).find('=') == std::string::npos) {
         retstring = this->controller->read_config(tokens);
         return NO_ERROR;
       }
-
-      ArchonController::config_pairs_t pairs;
-      for (const auto &token : tokens) {
-        const auto equals = token.find('=');
-        if (equals == std::string::npos || equals == 0) {
-          throw std::runtime_error("expected KEY=VALUE, got "+token);
+      else {
+        for (const auto &token : tokens) {
+          const auto equals = token.find('=');
+          if (equals == std::string::npos || equals == 0) {
+            throw std::runtime_error("expected KEY=VALUE, got "+token);
+          }
+          pairs.emplace_back(token.substr(0, equals), token.substr(equals + 1));
         }
-        pairs.emplace_back(token.substr(0, equals), token.substr(equals + 1));
       }
 
       retstring = this->controller->set_config(pairs, !this->is_exposing);

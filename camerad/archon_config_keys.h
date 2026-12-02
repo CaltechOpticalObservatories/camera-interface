@@ -38,13 +38,32 @@ namespace Camera {
       return oss.str();
     }
 
-    /// Parameter name from a PARAMETERn value of the form "Name=value"
-    inline std::string parameter_name(std::string_view value) {
+    /// Name from a PARAMETERn or CONSTANTn value of the form "Name=value"
+    inline std::string defined_name(std::string_view key, std::string_view value) {
       const auto equals = value.find('=');
       if (equals == std::string_view::npos || equals == 0) {
-        throw std::runtime_error("expected PARAMETERn=<name>=<value>");
+        const auto kind = key.substr(0, key.find_first_of("0123456789"));
+        throw std::runtime_error("expected " + std::string(kind) + "n=<name>=<value>");
       }
       return std::string(value.substr(0, equals));
+    }
+
+    inline std::string parameter_name(std::string_view value) { return defined_name("PARAMETER", value); }
+
+    inline bool is_identifier_char(char c) {
+      return std::isalnum(static_cast<unsigned char>(c)) || c == '_';
+    }
+
+    /// True when value mentions name as a whole identifier, as a key referencing a constant does
+    inline bool uses_name(std::string_view value, std::string_view name) {
+      if (name.empty()) return false;
+      for (auto pos = value.find(name); pos != std::string_view::npos; pos = value.find(name, pos + 1)) {
+        const auto end = pos + name.size();
+        const bool starts = pos == 0 || !is_identifier_char(value[pos - 1]);
+        const bool ends = end == value.size() || !is_identifier_char(value[end]);
+        if (starts && ends) return true;
+      }
+      return false;
     }
 
     /// Return the Archon command that activates a new value for key, or throw

@@ -589,6 +589,92 @@ namespace Camera {
   /***** Camera::ArchonController::get_bias_config ****************************/
 
 
+  namespace {
+    std::string clock_key(int mod, const char *field, int chan) {
+      return "MOD"+std::to_string(mod)+"/"+field+std::to_string(chan);
+    }
+
+    // Exactly one match, so an ambiguous label never writes the wrong channel
+    std::pair<int,int> only_match(const std::vector<std::pair<int,int>> &matches,
+                                  const std::string &kind, const std::string &label) {
+      if (matches.empty()) throw std::runtime_error("no "+kind+" channel labelled \""+label+"\"");
+      if (matches.size() > 1) throw std::runtime_error(kind+" label \""+label+"\" is not unique");
+      return matches.front();
+    }
+  }
+
+
+  std::pair<int,int> ArchonController::find_bias_label(const std::string &label) const {
+    std::vector<std::pair<int,int>> matches;
+    for (int slot = 1; slot <= MAXNMODS; ++slot) {
+      for (const auto &bank : bias_banks(this->modtype[slot-1])) {
+        for (int i = 0; i < bank.count; ++i) {
+          bias_config_t probe;
+          probe.bank = bank;
+          probe.index = i + 1;
+          const auto entry = this->configmap.find(bias_key(slot, probe, BiasField::LABEL));
+          if (entry != this->configmap.end() && entry->second.value == label) {
+            matches.emplace_back(slot, bank.first_chan + i);
+          }
+        }
+      }
+    }
+    return only_match(matches, "bias", label);
+  }
+
+
+  /***** Camera::ArchonController::find_clock_label ***************************/
+  /**
+   * @brief      find the clock channel whose MODm/LABELi is label
+   * @details    Clock channels are recognised by their MODm/LABELi and
+   *             MODm/ENABLEi keys, so Driver and DriverX boards need no type check.
+   */
+  std::pair<int,int> ArchonController::find_clock_label(const std::string &label) const {
+    std::vector<std::pair<int,int>> matches;
+    for (int mod = 1; mod <= MAXNMODS; ++mod) {
+      for (int chan = 1; this->configmap.count(clock_key(mod, "ENABLE", chan)); ++chan) {
+        const auto entry = this->configmap.find(clock_key(mod, "LABEL", chan));
+        if (entry != this->configmap.end() && entry->second.value == label) matches.emplace_back(mod, chan);
+      }
+    }
+    return only_match(matches, "clock", label);
+  }
+
+
+  std::string ArchonController::read_clock(int mod, int chan) const {
+    const auto enable = this->configmap.find(clock_key(mod, "ENABLE", chan));
+    if (enable == this->configmap.end()) {
+      throw std::runtime_error("module "+std::to_string(mod)+" has no clock channel "+std::to_string(chan));
+    }
+    const auto label = this->configmap.find(clock_key(mod, "LABEL", chan));
+    return "MOD"+std::to_string(mod)+" chan "+std::to_string(chan)+" ENABLE="+enable->second.value+
+           " LABEL=\""+(label == this->configmap.end() ? "" : label->second.value)+"\"";
+  }
+
+
+  std::string ArchonController::list_clocks(int mod) const {
+    std::string reply;
+    for (int slot = 1; slot <= MAXNMODS; ++slot) {
+      if (mod != 0 && slot != mod) continue;
+      for (int chan = 1; this->configmap.count(clock_key(slot, "ENABLE", chan)); ++chan) {
+        reply += this->read_clock(slot, chan) + "\n";
+      }
+    }
+    if (reply.empty()) {
+      return (mod == 0) ? "no clock channels configured"
+                        : "module "+std::to_string(mod)+" has no clock channels";
+    }
+    return reply;
+  }
+
+
+  std::string ArchonController::set_clock(int mod, int chan, bool enable) {
+    this->read_clock(mod, chan);
+    this->set_config({{clock_key(mod, "ENABLE", chan), enable ? "1" : "0"}}, true);
+    return this->read_clock(mod, chan);
+  }
+
+
   /***** Camera::ArchonController::make_applymod_command **********************/
   /**
    * @brief      creates an APPLYMODx string
@@ -3009,16 +3095,23 @@ namespace Camera {
       const auto entry = this->configmap.find(key);
       if (entry == this->configmap.end()) throw std::runtime_error(key+" not in configuration");
 
-      std::string command = ArchonConfigKeys::apply_command(key, value);
-      if (ArchonConfigKeys::is_timing_command(command) && !allow_timing) {
-        throw std::runtime_error(key+" needs LOADTIMING, refused during an exposure");
+      const bool is_definition = ArchonConfigKeys::is_indexed(key, "PARAMETER") ||
+                                 ArchonConfigKeys::is_indexed(key, "CONSTANT");
+      if (is_definition && ArchonConfigKeys::defined_name(key, value) !=
+                           ArchonConfigKeys::defined_name(key, entry->second.value)) {
+        throw std::runtime_error(key+" cannot rename what it defines");
       }
-      if (ArchonConfigKeys::is_indexed(key, "PARAMETER") &&
-          ArchonConfigKeys::parameter_name(value) != ArchonConfigKeys::parameter_name(entry->second.value)) {
-        throw std::runtime_error(key+" cannot rename its parameter");
-      }
-      if (std::find(commands.begin(), commands.end(), command) == commands.end()) {
-        commands.push_back(std::move(command));
+
+      const auto key_commands = ArchonConfigKeys::is_indexed(key, "CONSTANT")
+          ? this->constant_apply_commands(ArchonConfigKeys::defined_name(key, value))
+          : std::vector<std::string>{ArchonConfigKeys::apply_command(key, value)};
+      for (const auto &command : key_commands) {
+        if (ArchonConfigKeys::is_timing_command(command) && !allow_timing) {
+          throw std::runtime_error(key+" needs LOADTIMING, refused during an exposure");
+        }
+        if (std::find(commands.begin(), commands.end(), command) == commands.end()) {
+          commands.push_back(command);
+        }
       }
     }
 
@@ -3074,6 +3167,36 @@ namespace Camera {
   /**
    * @brief      report every configuration key matching a shell glob
    */
+  std::vector<std::string> ArchonController::constant_apply_commands(const std::string &name) const {
+    std::vector<std::string> commands;
+    for (const auto &[key, entry] : this->configmap) {
+      if (ArchonConfigKeys::is_indexed(key, "CONSTANT") || ArchonConfigKeys::is_indexed(key, "PARAMETER")) continue;
+      if (!ArchonConfigKeys::uses_name(entry.value, name)) continue;
+      try {
+        auto command = ArchonConfigKeys::apply_command(key, entry.value);
+        if (std::find(commands.begin(), commands.end(), command) == commands.end()) {
+          commands.push_back(std::move(command));
+        }
+      }
+      catch (const std::runtime_error &e) {
+        throw std::runtime_error("constant "+name+" is used by "+e.what());
+      }
+    }
+    return commands;
+  }
+
+
+  std::string ArchonController::constant_key(const std::string &name) const {
+    for (const auto &[key, entry] : this->configmap) {
+      if (ArchonConfigKeys::is_indexed(key, "CONSTANT") &&
+          ArchonConfigKeys::defined_name(key, entry.value) == name) {
+        return key;
+      }
+    }
+    throw std::runtime_error("no constant named "+name);
+  }
+
+
   std::string ArchonController::list_config(const std::string &pattern) const {
     std::string reply;
     for (const auto &[key, entry] : this->configmap) {
