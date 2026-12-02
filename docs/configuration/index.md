@@ -49,9 +49,10 @@ These are CMake options, fixed when the software is compiled, not `.cfg` keys.
 | `CONTROLLER` | none, required | `archon` or `astrocam`. CMake errors out if unset. |
 | `INTERFACE_TYPE` | `Archon` | Selects which emulator is built, independently of `CONTROLLER`. `AstroCam` builds none, since none exists for ARC. |
 | `ENABLE_SHM_OUTPUT` | `OFF` | Build the ImageStreamIO shared-memory output. Found in `/usr/local/lib/cmake`; `-DImageStreamIO_DIR=<prefix>/lib/cmake` for another prefix. |
+| `ENABLE_ZMQ_OUTPUT` | `OFF` | Build the ZeroMQ output. Needs cppzmq (`cppzmq-dev`). |
 | `BUILD_PYTHON_MODULE` | `OFF` | Build the `camera_interface` Python module. Needs pybind11 at compile time only. |
 | `CMAKE_INSTALL_PREFIX` | `/usr/local` | Where `make install` puts binaries and the module |
 
 `ENABLE_SHM_OUTPUT` and `SHM_ENABLED` are separate gates: a `.cfg` that sets `SHM_ENABLED=yes` on a
 build compiled without `ENABLE_SHM_OUTPUT` logs a warning and carries on without shared memory,
-rather than failing to start.
+rather than failing to start. `ENABLE_ZMQ_OUTPUT` and `ZMQ_ENABLED` behave the same way.
