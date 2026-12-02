@@ -345,11 +345,13 @@ namespace Camera {
 
     if (args.empty() || args=="?" || args=="help") {
       retstring = CAMERAD_CLOCK;
-      retstring.append( " [ list [<mod>] | <channel> [ on | off ] ]\n" );
+      retstring.append( " [ list [<mod>] | <channel> [ on | off | slewrate fast|slow <V/us> ] ]\n" );
       retstring.append( "  <channel> is <mod> <chan> or its LABEL, quoted if it has spaces\n" );
       retstring.append( "  list [<mod>]        report every configured clock channel\n" );
-      retstring.append( "  <channel>           report whether the channel is enabled\n" );
+      retstring.append( "  <channel>           report its enable and slew rates\n" );
       retstring.append( "  <channel> on|off    write MODm/ENABLEi and apply the module\n" );
+      retstring.append( "  <channel> slewrate fast|slow <V/us>\n" );
+      retstring.append( "                      write MODm/FASTSLEWRATEi or SLOWSLEWRATEi (0.001 to 1000)\n" );
       return HELP;
     }
 
@@ -371,7 +373,18 @@ namespace Camera {
         retstring = this->controller->read_clock(mod, chan);
         return NO_ERROR;
       }
-      if (tokens.size() != first + 1) throw std::runtime_error("expected on or off");
+      if (caseCompareString(tokens.at(first), "slewrate")) {
+        if (tokens.size() != first + 3) throw std::runtime_error("expected slewrate fast|slow <V/us>");
+        const auto &edge = tokens.at(first + 1);
+        if (!caseCompareString(edge, "fast") && !caseCompareString(edge, "slow")) {
+          throw std::runtime_error("expected fast or slow, got "+edge);
+        }
+        retstring = this->controller->set_clock_slewrate(mod, chan, caseCompareString(edge, "fast"),
+                                                         tokens.at(first + 2));
+        logwrite(function, retstring);
+        return NO_ERROR;
+      }
+      if (tokens.size() != first + 1) throw std::runtime_error("expected on, off or slewrate");
 
       const auto &state = tokens.at(first);
       if (!caseCompareString(state, "on") && !caseCompareString(state, "off")) {

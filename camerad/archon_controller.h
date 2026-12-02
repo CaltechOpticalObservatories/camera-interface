@@ -217,6 +217,7 @@ namespace Camera {
       std::string read_clock(int mod, int chan) const;
       std::string list_clocks(int mod) const;
       std::string set_clock(int mod, int chan, bool enable);
+      std::string set_clock_slewrate(int mod, int chan, bool fast, const std::string &rate);
       std::string make_applymod_command(int mod) const;
 
       /**

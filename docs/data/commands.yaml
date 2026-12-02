@@ -39,7 +39,7 @@ bin:
   note: "Not implemented: the Archon interface logs `not yet implemented` and returns an error."
 
 clock:
-  summary: Enable, disable or report a clock driver channel by label or number
+  summary: Enable, disable, set the slew rate of, or report a clock driver channel by label or number
   controller: archon
 
 config:

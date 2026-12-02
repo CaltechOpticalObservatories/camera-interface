@@ -235,19 +235,24 @@ measurement of what it is doing.
 ## Clock channels
 
 ```
-clock [ list [<mod>] | <channel> [ on | off ] ]
+clock [ list [<mod>] | <channel> [ on | off | slewrate fast|slow <V/us> ] ]
 ```
 
 `<channel>` is `<mod> <chan>` or the channel's `MODm/LABELi`, quoted when it contains spaces. A
 clock channel is any pair of `MODm/LABELi` and `MODm/ENABLEi` keys in the loaded ACF, so Driver and
-DriverX boards are handled alike. `on` and `off` write `MODm/ENABLEi` and apply the module.
+DriverX boards are handled alike. `on` and `off` write `MODm/ENABLEi` and apply the module. `slewrate`
+writes `MODm/FASTSLEWRATEi` or `MODm/SLOWSLEWRATEi` (0.001 to 1000 V/us) and applies the module;
+the reply shows the value it replaced, since a rate that named a constant no longer follows it.
+To change every channel that uses a constant, write the constant with `config constant`.
 
 ```
 $ clock "PhiDes Q1" off
-MOD4 chan 2 ENABLE=0 LABEL="PhiDes Q1"
+MOD4 chan 2 ENABLE=0 FASTSLEWRATE=FASTSLEW SLOWSLEWRATE=100 LABEL="PhiDes Q1"
+$ clock "PhiDes Q1" slewrate fast 300
+MOD4 chan 2 ENABLE=0 FASTSLEWRATE=300 SLOWSLEWRATE=100 LABEL="PhiDes Q1" (was FASTSLEW)
 $ clock list 4
-MOD4 chan 1 ENABLE=1 LABEL="VRstOn"
-MOD4 chan 2 ENABLE=0 LABEL="PhiDes Q1"
+MOD4 chan 1 ENABLE=1 FASTSLEWRATE=500 SLOWSLEWRATE=100 LABEL="VRstOn"
+MOD4 chan 2 ENABLE=0 FASTSLEWRATE=300 SLOWSLEWRATE=100 LABEL="PhiDes Q1"
 ...
 ```
 

@@ -646,9 +646,13 @@ namespace Camera {
     if (enable == this->configmap.end()) {
       throw std::runtime_error("module "+std::to_string(mod)+" has no clock channel "+std::to_string(chan));
     }
+    std::string reply = "MOD"+std::to_string(mod)+" chan "+std::to_string(chan)+" ENABLE="+enable->second.value;
+    for (const char *field : {"FASTSLEWRATE", "SLOWSLEWRATE"}) {
+      const auto rate = this->configmap.find(clock_key(mod, field, chan));
+      if (rate != this->configmap.end()) reply += std::string(" ")+field+"="+rate->second.value;
+    }
     const auto label = this->configmap.find(clock_key(mod, "LABEL", chan));
-    return "MOD"+std::to_string(mod)+" chan "+std::to_string(chan)+" ENABLE="+enable->second.value+
-           " LABEL=\""+(label == this->configmap.end() ? "" : label->second.value)+"\"";
+    return reply+" LABEL=\""+(label == this->configmap.end() ? "" : label->second.value)+"\"";
   }
 
 
@@ -672,6 +676,30 @@ namespace Camera {
     this->read_clock(mod, chan);
     this->set_config({{clock_key(mod, "ENABLE", chan), enable ? "1" : "0"}}, true);
     return this->read_clock(mod, chan);
+  }
+
+
+  /***** Camera::ArchonController::set_clock_slewrate *************************/
+  /**
+   * @brief      write MODm/FASTSLEWRATEi or SLOWSLEWRATEi, in V/us, and apply the module
+   * @details    A rate that named a constant is replaced, so the reply reports the old value.
+   */
+  std::string ArchonController::set_clock_slewrate(int mod, int chan, bool fast, const std::string &rate) {
+    constexpr double MIN_SLEW_RATE = 0.001;
+    constexpr double MAX_SLEW_RATE = 1000.0;
+    size_t parsed = 0;
+    double value = 0.0;
+    try { value = std::stod(rate, &parsed); } catch (const std::logic_error &) { parsed = 0; }
+    if (parsed != rate.size() || !(value >= MIN_SLEW_RATE && value <= MAX_SLEW_RATE)) {
+      throw std::runtime_error("slew rate must be a number from 0.001 to 1000 V/us, got "+rate);
+    }
+    this->read_clock(mod, chan);
+    const std::string key = clock_key(mod, fast ? "FASTSLEWRATE" : "SLOWSLEWRATE", chan);
+    const auto entry = this->configmap.find(key);
+    if (entry == this->configmap.end()) throw std::runtime_error(key+" is not in the loaded ACF");
+    const std::string previous = entry->second.value;
+    this->set_config({{key, rate}}, true);
+    return this->read_clock(mod, chan)+" (was "+previous+")";
   }
 
 
