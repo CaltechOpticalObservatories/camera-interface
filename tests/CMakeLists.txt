@@ -15,3 +15,9 @@ target_link_libraries(run_unit_tests
         pthread
         utilities
 )
+
+if(ENABLE_ZMQ_OUTPUT)
+  target_sources(run_unit_tests PRIVATE zmq_writer_tests.cpp)
+  target_include_directories(run_unit_tests PRIVATE ${PROJECT_BASE_DIR}/common ${PROJECT_BASE_DIR}/utils)
+  target_link_libraries(run_unit_tests zmq_writer common)
+endif()

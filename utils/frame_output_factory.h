@@ -11,6 +11,7 @@
 #include "config.h"
 #include "frame_output.h"
 #include "fits_writer.h"
+#include "zmq_writer_config.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -28,6 +29,9 @@ namespace Camera {
 
     bool             fits_enabled{false};
     FitsWriterConfig fits;
+
+    bool            zmq_enabled{false};
+    ZmqWriterConfig zmq;
   };
 
   // Defaults set on `out` by the caller survive for keys not present in cfg
