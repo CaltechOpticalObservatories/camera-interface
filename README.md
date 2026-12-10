@@ -245,6 +245,8 @@ Every build's module is named `camera_interface`. The generic build installs it 
 
 Commands release the GIL while they run, so a blocking `expose()` leaves the rest of the process responsive.
 
+[pycamerad](https://github.com/COO-Utilities/pycamerad) wraps the module in typed methods, and [libby-camerad](https://github.com/COO-Utilities/libby-camerad) serves a camera as libby keywords on top of it; see [Packages built on the module](https://caltechopticalobservatories.github.io/camera-interface/python/#packages-built-on-the-module).
+
 Logging follows `LOG_STDERR` from the `.cfg`; pass `log_to_stderr=` to override it per session. The C++ log always goes to its daily file under `LOGPATH`.
 
 `python/examples/raw_channel_sweep.py` uses the module to capture a pre-CDS waveform from several channels. The Archon covers one channel per exposure, so the script loops `RAWSEL`, exposes and fetches, leaving one RAW file per channel next to each paired image.
