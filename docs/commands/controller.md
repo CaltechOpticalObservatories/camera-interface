@@ -28,10 +28,10 @@ confirming that a reply came back. The commands most worth knowing:
 The server itself parses `FRAME`, `STATUS` and `SYSTEM` replies for its own bookkeeping, so use
 `native` for inspection rather than as a control path.
 
-Beyond `native`, the Archon-specific commands are `raw` for pre-CDS sample capture, `getp` and
+Beyond `native`, the Archon-specific commands are `config` for configuration memory, `raw` for pre-CDS sample capture, `getp` and
 `setp` for parameters, `inreg` for a VCPU input register, `loadtiming` and `readacf` for loading,
 `acfmode` for ACF mode sections, `autofetch_mode`, and `heater` and `sensor` for the thermal modules. The
-[raw samples](#raw-samples) and [heater and sensor](#heater-and-sensor) syntax is below.
+[configuration memory](#configuration-memory), [raw samples](#raw-samples) and [heater and sensor](#heater-and-sensor) syntax is below.
 
 ## ARC (AstroCam)
 
@@ -46,6 +46,52 @@ the instrument handles them.
 
 Passing three-letter DSP commands through to an ARC controller is therefore not currently possible
 from the command interface.
+
+## Configuration memory
+
+`config` reads and writes any `[CONFIG]` key of the loaded ACF on a running controller, so a value
+can be tried without editing the ACF and loading it again. Keys use the ACF's own names.
+
+```
+config [ <KEY> [...] | <KEY>=<VAL> [...] | list [<glob>] | diff | constant <NAME>[=<VAL>] ]
+```
+
+| Form | Effect |
+|---|---|
+| `config <KEY> ...` | Report the keys as `KEY=VALUE` lines |
+| `config <KEY>=<VAL> ...` | Write the keys, then send each apply command the batch needs once |
+| `config list [<glob>]` | Report every key matching the glob, e.g. `config list MOD9/*` |
+| `config diff` | Report each key whose value differs from the ACF file, as `KEY=<live>` then a tab and `ACF=<file>` |
+| `config constant <NAME>[=<VAL>]` | Read or write the constant `NAME` without knowing which `CONSTANTn` holds it |
+
+Every key in a batch is checked before anything is written, so one unknown key rejects the batch.
+The apply command follows the key:
+
+| Keys | Applied with |
+|---|---|
+| `MODn/DIO_*`, `MODn/VCPU_*` | `APPLYDIOn` |
+| other `MODn/*` | `APPLYMODn` |
+| `LINECOUNT`, `PIXELCOUNT`, `SAMPLEMODE`, `FRAMEMODE`, `LINESCAN`, `TAPLINES`, `TAPLINEn`, `SHP1/2`, `SHD1/2`, `RAW*` | `APPLYCDS` |
+| `TRIG*`, `EXTCLOCK`, `FANDISABLE` | `APPLYSYSTEM` |
+| `PARAMETERn` | `LOADPARAM <name>` |
+| `LINES`, `LINEn`, `STATES`, `STATEn/*`, `PARAMETERS` | `LOADTIMING`, refused during an exposure |
+| `CONSTANTn` | whatever the keys that use the constant need |
+
+A constant takes effect where it is used, such as a clock level, slew rate or clamp, so a
+`CONSTANTn` write re-applies every key whose value names it: `APPLYMODn` for module keys and
+`LOADTIMING` for `STATEn/*` levels, which is refused during an exposure. A constant nothing uses is
+only written. For example, with `MOD4/FASTSLEWRATE1=FASTSLEW`:
+
+```
+$ config constant FASTSLEW=750
+CONSTANT1=FASTSLEW=750
+```
+
+writes `CONSTANT1` and sends `APPLYMOD03`.
+
+Any other key, such as `BIGBUF`, `IP` or `PORT`, takes effect only with `load` and is refused.
+`PARAMETERn` and `CONSTANTn` writes keep the name they define; use `setp` to change only a
+parameter's value. Written values last until the next `load`.
 
 ## Raw samples
 
@@ -144,8 +190,12 @@ verbatim beside the type of every slot it could refer to, leaving the reader to 
 ## Bias voltages
 
 ```
-bias [ list [<mod>] | <mod> <chan> [ <volts> | <FIELD> <VAL> ... ] ]
+bias [ list [<mod>] | <channel> [ <volts> | <FIELD> <VAL> ... ] ]
 ```
+
+`<channel>` is either `<mod> <chan>` or the channel's `LABEL`, quoted when it contains spaces:
+`bias "Bias Gate" 2.4` and `bias 10 1 2.4` set the same key. A label that matches no channel, or
+more than one, is refused.
 
 A bias board's channels fall into banks that share a key prefix, and the banks differ in what they
 carry, so a channel is addressed by a number that spans the whole board:
@@ -181,6 +231,30 @@ The high-current channels carry the two extra fields, the low-current ones do no
 Values come from configuration memory, so they report what the board was asked for rather than a
 measurement of what it is doing.
 :::
+
+## Clock channels
+
+```
+clock [ list [<mod>] | <channel> [ on | off | slewrate fast|slow <V/us> ] ]
+```
+
+`<channel>` is `<mod> <chan>` or the channel's `MODm/LABELi`, quoted when it contains spaces. A
+clock channel is any pair of `MODm/LABELi` and `MODm/ENABLEi` keys in the loaded ACF, so Driver and
+DriverX boards are handled alike. `on` and `off` write `MODm/ENABLEi` and apply the module. `slewrate`
+writes `MODm/FASTSLEWRATEi` or `MODm/SLOWSLEWRATEi` (0.001 to 1000 V/us) and applies the module;
+the reply shows the value it replaced, since a rate that named a constant no longer follows it.
+To change every channel that uses a constant, write the constant with `config constant`.
+
+```
+$ clock "PhiDes Q1" off
+MOD4 chan 2 ENABLE=0 FASTSLEWRATE=FASTSLEW SLOWSLEWRATE=100 LABEL="PhiDes Q1"
+$ clock "PhiDes Q1" slewrate fast 300
+MOD4 chan 2 ENABLE=0 FASTSLEWRATE=300 SLOWSLEWRATE=100 LABEL="PhiDes Q1" (was FASTSLEW)
+$ clock list 4
+MOD4 chan 1 ENABLE=1 FASTSLEWRATE=500 SLOWSLEWRATE=100 LABEL="VRstOn"
+MOD4 chan 2 ENABLE=0 FASTSLEWRATE=300 SLOWSLEWRATE=100 LABEL="PhiDes Q1"
+...
+```
 
 ## Heater and sensor
 

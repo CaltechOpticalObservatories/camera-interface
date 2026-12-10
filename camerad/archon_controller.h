@@ -211,6 +211,13 @@ namespace Camera {
                            const std::vector<std::pair<BiasField,std::string>> &fields,
                            std::string &retstring);
       long list_biases(int mod, std::string &retstring) const;
+      std::pair<int,int> find_bias_label(const std::string &label) const;
+
+      std::pair<int,int> find_clock_label(const std::string &label) const;
+      std::string read_clock(int mod, int chan) const;
+      std::string list_clocks(int mod) const;
+      std::string set_clock(int mod, int chan, bool enable);
+      std::string set_clock_slewrate(int mod, int chan, bool fast, const std::string &rate);
       std::string make_applymod_command(int mod) const;
 
       /**
@@ -291,6 +298,7 @@ namespace Camera {
 
       cfg_map_t configmap;
       param_map_t parammap;
+      std::map<std::string, std::string> acf_values;  //!< configmap values as read from the ACF file
 
       /** @brief Archon RAW (pre-CDS) capture configuration, mirrors ACF keywords */
       struct rawinfo_t {
@@ -413,6 +421,15 @@ namespace Camera {
       long fetch_region(frametype_t type, char* &imagebufferptr);
       long write_config_key(const char* key, const char* newvalue, bool &changed);
       long write_config_key(const char* key, int newvalue, bool &changed);
+
+      using config_pairs_t = std::vector<std::pair<std::string, std::string>>;
+      std::string set_config(const config_pairs_t &pairs, bool allow_timing);
+      std::vector<std::string> constant_apply_commands(const std::string &name) const;
+      std::string read_config(const std::vector<std::string> &keys) const;
+      std::string constant_key(const std::string &name) const;
+      std::string list_config(const std::string &pattern) const;
+      std::string diff_config() const;
+      void refresh_derived_state(modeinfo_t* mode);
 
       // RAW (pre-CDS) capture: configuration and retrieval
       /** @brief resolved RAW capture geometry for the newest buffer */
