@@ -120,15 +120,26 @@ namespace Camera {
       return NO_ERROR;
     }
     frames_written_.fetch_add(1);
+    exposure_frames_sent_.fetch_add(1);
     return NO_ERROR;
   }
 
-  void ZmqWriter::end_exposure() {
-    const nlohmann::json metadata = {{"version", WIRE_VERSION}, {"type", "end_exposure"}};
-    const std::string json = metadata.dump();
+  void ZmqWriter::send_control(const std::string &json) {
     const std::array<zmq::const_buffer, 2> parts{zmq::buffer(cfg_.topic), zmq::buffer(json)};
     std::lock_guard<std::mutex> lock(socket_mtx_);
     if (opened_) zmq::send_multipart(socket_, parts, zmq::send_flags::dontwait);
+  }
+
+  void ZmqWriter::begin_exposure(int nseq) {
+    exposure_frames_sent_.store(0);
+    this->send_control(nlohmann::json{{"version", WIRE_VERSION}, {"type", "status"},
+                                      {"state", "exposure_started"}, {"nseq", nseq}}.dump());
+  }
+
+  void ZmqWriter::end_exposure(const ExposureResult &result) {
+    this->send_control(nlohmann::json{{"version", WIRE_VERSION}, {"type", "end_exposure"},
+                                      {"status", result.ok ? "ok" : "error"}, {"message", result.message},
+                                      {"frames_sent", exposure_frames_sent_.exchange(0)}}.dump());
   }
 
   OutputStatus ZmqWriter::status() const {

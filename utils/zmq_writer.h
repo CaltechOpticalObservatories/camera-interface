@@ -29,20 +29,23 @@ namespace Camera {
       long open() override;
       long write(const char* data, size_t size, const FrameMetadata& meta) override;
       void close() override;
-      void end_exposure() override;
+      void begin_exposure(int nseq) override;
+      void end_exposure(const ExposureResult &result) override;
       OutputStatus status() const override;
 
     private:
       ZmqWriterConfig cfg_;
       zmq::context_t context_;
       zmq::socket_t socket_;
-      std::mutex socket_mtx_;   // end_exposure may come from a different thread than write
+      std::mutex socket_mtx_;   // control messages may come from a different thread than write
       bool opened_{false};
 
       std::atomic<uint64_t> frames_written_{0};
       std::atomic<uint64_t> frames_dropped_{0};
+      std::atomic<uint64_t> exposure_frames_sent_{0};
 
       std::string topic_for(const std::string &stream) const;
+      void send_control(const std::string &json);
   };
 
 }

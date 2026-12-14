@@ -77,11 +77,48 @@ TEST(ZmqWriter, PublishesTopicMetadataAndPixels) {
   ASSERT_EQ(parts[2].size(), pixels.size() * sizeof(uint16_t));
   EXPECT_EQ(std::memcmp(parts[2].data(), pixels.data(), parts[2].size()), 0);
 
-  writer.end_exposure();
-  std::vector<zmq::message_t> end;
-  (void)zmq::recv_multipart(sub, std::back_inserter(end));
-  ASSERT_EQ(end.size(), 2u);
-  EXPECT_EQ(nlohmann::json::parse(end[1].to_string())["type"], "end_exposure");
+}
+
+TEST(ZmqWriter, ReportsExposureStartAndResult) {
+  Camera::ZmqWriter writer({test_endpoint() + "-control", "cam", 4});
+  ASSERT_EQ(writer.open(), NO_ERROR);
+
+  zmq::context_t context;
+  zmq::socket_t sub(context, zmq::socket_type::sub);
+  sub.set(zmq::sockopt::subscribe, "cam");
+  sub.set(zmq::sockopt::rcvtimeo, RECEIVE_TIMEOUT_MS);
+  sub.connect(test_endpoint() + "-control");
+
+  Camera::FrameMetadata meta;
+  meta.width = WIDTH;
+  meta.height = HEIGHT;
+  meta.bytes_per_pixel = 2;
+  const std::vector<uint16_t> pixels(WIDTH * HEIGHT);
+  ASSERT_EQ(publish_and_receive(writer, sub, pixels, meta).size(), 3u);
+
+  const auto receive_control = [&sub]() {
+    std::vector<zmq::message_t> parts;
+    (void)zmq::recv_multipart(sub, std::back_inserter(parts));
+    EXPECT_EQ(parts.size(), 2u);
+    return parts.size() == 2 ? nlohmann::json::parse(parts[1].to_string()) : nlohmann::json{};
+  };
+
+  writer.begin_exposure(5);
+  const auto started = receive_control();
+  EXPECT_EQ(started["type"], "status");
+  EXPECT_EQ(started["state"], "exposure_started");
+  EXPECT_EQ(started["nseq"], 5);
+
+  writer.write(reinterpret_cast<const char*>(pixels.data()), pixels.size() * sizeof(uint16_t), meta);
+  std::vector<zmq::message_t> frame;
+  ASSERT_TRUE(zmq::recv_multipart(sub, std::back_inserter(frame)));
+
+  writer.end_exposure({false, "readout timeout"});
+  const auto ended = receive_control();
+  EXPECT_EQ(ended["type"], "end_exposure");
+  EXPECT_EQ(ended["status"], "error");
+  EXPECT_EQ(ended["message"], "readout timeout");
+  EXPECT_EQ(ended["frames_sent"], 1);
 }
 
 TEST(ZmqWriter, RejectsShortFrame) {

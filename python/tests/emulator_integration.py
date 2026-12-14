@@ -122,18 +122,27 @@ def subscribe(endpoint: str) -> zmq.Socket:
 
 
 def check_zmq_frames(socket: zmq.Socket, instrument: bool) -> None:
-    """Assert an image frame with its header arrived, followed by end of exposure."""
+    """Assert exposure start, image frames with headers, and a matching end of exposure."""
     frames = []
+    started = False
     while True:
         try:
             parts = socket.recv_multipart()
         except zmq.Again as timeout:
             raise CheckFailed("ZeroMQ output sent no end_exposure") from timeout
         metadata = json.loads(parts[1])
+        if metadata["type"] == "status":
+            started = metadata == {"version": 1, "type": "status",
+                                   "state": "exposure_started", "nseq": 1}
+            continue
         if metadata["type"] == "end_exposure":
             break
         frames.append((parts, metadata))
+    check(started, "ZeroMQ output sent no exposure_started status for nseq 1")
     check(bool(frames), "ZeroMQ output sent no frame")
+    check(metadata["status"] == "ok", f"end_exposure status {metadata['status']}: {metadata['message']}")
+    check(metadata["frames_sent"] == len(frames),
+          f"end_exposure frames_sent {metadata['frames_sent']}, received {len(frames)}")
     for parts, metadata in frames:
         height, width = metadata["shape"]
         bytes_per_pixel = int(metadata["dtype"][-1])

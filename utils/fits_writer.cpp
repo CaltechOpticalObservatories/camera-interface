@@ -144,7 +144,7 @@ namespace Camera {
              " dropped_shutdown=" + std::to_string(n_dropped_shutdown_.load()));
   }
 
-  void FitsWriter::end_exposure() {
+  void FitsWriter::end_exposure(const ExposureResult &) {
     if (!started_.load()) return;
     // Same queue as real frames, so it's processed after this exposure's frames are written
     QueuedFrame end_marker;

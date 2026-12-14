@@ -105,7 +105,7 @@ Wire format version 1. Each frame is one multipart message of three parts:
 | Field | Meaning |
 |---|---|
 | `version` | Wire format version; a reader should reject versions it does not know |
-| `type` | `frame`, or `end_exposure` |
+| `type` | `frame`; control messages below use `status` and `end_exposure` |
 | `frame_number` | Controller frame number |
 | `sequence_number` | Per-stream counter |
 | `timestamp` | Controller timestamp |
@@ -114,8 +114,12 @@ Wire format version 1. Each frame is one multipart message of three parts:
 | `dtype` | numpy dtype string: `<u2` or `<u4` |
 | `header` | FITS cards as `[keyword, value, comment]`, exposure keys then per-frame keys; values are JSON numbers, booleans or strings |
 
-When an exposure command finishes, a two-part message `[ZMQ_TOPIC, {"version": 1, "type": "end_exposure"}]`
-follows its last frame, so a reader can close a cube or sequence.
+Control messages have two parts, `[ZMQ_TOPIC, metadata]`, and no pixels:
+
+| Message | Sent | Fields |
+|---|---|---|
+| `{"version": 1, "type": "status", "state": "exposure_started", "nseq": 5}` | When an exposure command starts | `nseq`: exposures in the command |
+| `{"version": 1, "type": "end_exposure", "status": "ok", "message": "", "frames_sent": 5}` | After the command's last frame | `status`: `ok` or `error`; `message`: why it failed; `frames_sent`: frames this output sent, so a reader can detect missing frames |
 
 ### Reading frames in Python
 
@@ -132,7 +136,7 @@ socket.subscribe("camera")
 while True:
     topic, metadata, *pixels = socket.recv_multipart()
     meta = json.loads(metadata)
-    if meta["type"] == "end_exposure":
+    if meta["type"] != "frame":
         continue
     image = np.frombuffer(pixels[0], dtype=meta["dtype"]).reshape(meta["shape"])
 ```

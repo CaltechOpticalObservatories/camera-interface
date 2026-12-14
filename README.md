@@ -308,7 +308,7 @@ Publishes each frame and its FITS header on a ZeroMQ PUB socket, so any number o
 | `ZMQ_TOPIC`    | `camera`       | Topic prefix for this camera's streams                         |
 | `ZMQ_SEND_HWM` | `4`            | Frames queued per subscriber before new frames are dropped     |
 
-Each message is `[topic, JSON metadata, pixels]`; the full wire format is in the [frame output docs](https://caltechopticalobservatories.github.io/camera-interface/configuration/frame-outputs.html#zeromq). `python/examples/zmq_read_frames.py` is a reader that needs only pyzmq and numpy (astropy to save FITS):
+Each frame is `[topic, JSON metadata, pixels]`, and every exposure command is bracketed by `[topic, JSON]` control messages: `exposure_started` with `nseq`, and `end_exposure` with its `status`, `message` and `frames_sent`. The full wire format is in the [frame output docs](https://caltechopticalobservatories.github.io/camera-interface/configuration/frame-outputs.html#zeromq). `python/examples/zmq_read_frames.py` is a reader that needs only pyzmq and numpy (astropy to save FITS):
 
 ```bash
 $ python python/examples/zmq_read_frames.py --endpoint tcp://camera-host:5556 --fits-dir /tmp/frames

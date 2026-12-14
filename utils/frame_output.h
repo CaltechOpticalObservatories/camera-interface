@@ -41,6 +41,11 @@ namespace Camera {
     std::string last_written;      // empty when the output has no per-frame artifact
   };
 
+  struct ExposureResult {
+    bool ok{true};
+    std::string message;   // why the exposure failed; empty when ok
+  };
+
   class FrameOutput {
     public:
       virtual ~FrameOutput() = default;
@@ -51,8 +56,11 @@ namespace Camera {
       // Runtime option toggle (e.g. "datacube"/"true"); false if key is unrecognized
       virtual bool set_option(const std::string &key, const std::string &value) { return false; }
 
+      // Called when an exposure command starts, before its first frame
+      virtual void begin_exposure(int nseq) {}
+
       // Called when a whole exposure command finishes, so a multi-frame output (e.g. a datacube) can finalize its file
-      virtual void end_exposure() {}
+      virtual void end_exposure(const ExposureResult &result) {}
 
       // Snapshot, never a barrier: letting a caller wait on a queueing output
       // would serialize acquisition behind disk I/O

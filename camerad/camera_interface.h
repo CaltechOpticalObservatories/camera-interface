@@ -70,10 +70,17 @@ namespace Camera {
         }
       }
 
-      // Tell every FrameOutput the current exposure command has finished
-      void end_exposure() {
+      // Tell every FrameOutput an exposure command of nseq exposures is starting
+      void begin_exposure(int nseq) {
         for (auto &output : this->frame_outputs) {
-          output->end_exposure();
+          output->begin_exposure(nseq);
+        }
+      }
+
+      // Tell every FrameOutput the current exposure command has finished
+      void end_exposure(const ExposureResult &result = {}) {
+        for (auto &output : this->frame_outputs) {
+          output->end_exposure(result);
         }
       }
 

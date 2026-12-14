@@ -497,13 +497,19 @@ namespace Camera {
       }
     }
 
-    int nseq_remaining = nseq;
+    this->begin_exposure(nseq);
 
-    while (nseq_remaining-- > 0) {
-      do_expose();
+    int failed = 0;
+    for (int seq = 0; seq < nseq; ++seq) {
+      if (do_expose() != NO_ERROR) ++failed;
     }
 
-    this->end_exposure();
+    ExposureResult result;
+    if (failed > 0) {
+      result.ok = false;
+      result.message = std::to_string(failed) + " of " + std::to_string(nseq) + " exposures failed";
+    }
+    this->end_exposure(result);
 
     return NO_ERROR;
   }
