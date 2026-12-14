@@ -19,20 +19,10 @@ jobs:
         sudo apt-get update
         sudo apt-get install -y \
           libccfits-dev libcfitsio-dev libcurl4-openssl-dev \
-          nlohmann-json3-dev libzmq3-dev \
+          nlohmann-json3-dev cppzmq-dev \
           libboost-thread-dev libboost-chrono-dev \
           python3-dev python3-pip
-        python3 -m pip install --upgrade pybind11
-
-    - name: Build and install zmqpp from source
-      run: |
-        git clone --depth 1 https://github.com/zeromq/zmqpp.git /tmp/zmqpp
-        cd /tmp/zmqpp
-        mkdir build && cd build
-        cmake ..
-        make -j$(nproc)
-        sudo make install
-        sudo ldconfig
+        python3 -m pip install --upgrade pybind11 pyzmq
 
     - name: Build and install ImageStreamIO from source
       run: |
@@ -50,6 +40,7 @@ jobs:
         cd ${{github.workspace}}/build
         cmake -DCONTROLLER=archon \
               -DENABLE_SHM_OUTPUT=ON \
+              -DENABLE_ZMQ_OUTPUT=ON \
               -DBUILD_PYTHON_MODULE=ON ..
         make -j$(nproc)
 
@@ -66,7 +57,8 @@ jobs:
           --config config/frame_outputs_test/frame_outputs_test.cfg \
           --fits-dir /tmp/ci_fits_test \
           --shm-dir /tmp/ci_milk_shm \
-          --shm-segment ci_frame_outputs_shm
+          --shm-segment ci_frame_outputs_shm \
+          --zmq-endpoint tcp://127.0.0.1:5556
 
         pkill -f 'bin/camerad-emulator' || true
 
@@ -100,20 +92,10 @@ jobs:
         sudo apt-get update
         sudo apt-get install -y \
           libccfits-dev libcfitsio-dev libcurl4-openssl-dev \
-          nlohmann-json3-dev libzmq3-dev \
+          nlohmann-json3-dev \
           libboost-thread-dev libboost-chrono-dev \
           python3-dev python3-pip
         python3 -m pip install --upgrade pybind11
-
-    - name: Build and install zmqpp from source
-      run: |
-        git clone --depth 1 https://github.com/zeromq/zmqpp.git /tmp/zmqpp
-        cd /tmp/zmqpp
-        mkdir build && cd build
-        cmake ..
-        make -j$(nproc)
-        sudo make install
-        sudo ldconfig
 
     - name: Build the emulator and socksend
       run: |

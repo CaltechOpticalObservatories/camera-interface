@@ -47,7 +47,7 @@ namespace Camera {
       long write(const char* data, size_t size, const FrameMetadata& meta) override;
       void close() override;
       bool set_option(const std::string &key, const std::string &value) override;
-      void end_exposure() override;
+      void end_exposure(const ExposureResult &result) override;
       OutputStatus status() const override;
 
       struct Stats {

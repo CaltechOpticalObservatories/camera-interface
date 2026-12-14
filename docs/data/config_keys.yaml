@@ -85,6 +85,19 @@ SHM_DIR:
   group: Shared memory output
   summary: Directory ImageStreamIO writes into. Unset falls back to `MILK_SHM_DIR`, then `/milk/shm`.
 
+ZMQ_ENABLED:
+  group: ZeroMQ output
+  summary: Enable the ZeroMQ writer. Ignored with a warning on a build without `ENABLE_ZMQ_OUTPUT`.
+ZMQ_ENDPOINT:
+  group: ZeroMQ output
+  summary: Endpoint the PUB socket binds. Default `tcp://*:5556`.
+ZMQ_TOPIC:
+  group: ZeroMQ output
+  summary: Topic prefix for this camera's streams. Default `camera`.
+ZMQ_SEND_HWM:
+  group: ZeroMQ output
+  summary: Frames queued per subscriber before new frames are dropped. Default `4`.
+
 EMULATOR_PORT:
   group: Emulator
   summary: Port the emulator listens on. `ARCHON_PORT` points here to run without hardware.

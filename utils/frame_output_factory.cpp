@@ -12,6 +12,10 @@
 #include "shared_memory_writer.h"
 #endif
 
+#ifdef CAMERAD_HAVE_ZMQ
+#include "zmq_writer.h"
+#endif
+
 #include <stdexcept>
 #include <utility>
 
@@ -33,6 +37,10 @@ namespace Camera {
         else if (key == "FITS_BASENAME")          out.fits.basename          = val;
         else if (key == "FITS_QUEUE_SIZE")        out.fits.queue_size        = static_cast<size_t>(std::stoul(val));
         else if (key == "FITS_DRAIN_TIMEOUT_MS")  out.fits.drain_timeout_ms  = static_cast<uint32_t>(std::stoul(val));
+        else if (key == "ZMQ_ENABLED")            out.zmq_enabled            = parse_bool(val);
+        else if (key == "ZMQ_ENDPOINT")           out.zmq.endpoint           = val;
+        else if (key == "ZMQ_TOPIC")              out.zmq.topic              = val;
+        else if (key == "ZMQ_SEND_HWM")           out.zmq.send_hwm           = std::stoi(val);
       }
       catch (const std::exception &e) {
         logwrite(function, "WARNING bad value for " + key + "=" + val + ": " + e.what());
@@ -74,6 +82,23 @@ namespace Camera {
       else {
         logwrite(function, "WARNING FITS output failed to open; skipped");
       }
+    }
+
+    if (cfg.zmq_enabled) {
+#ifdef CAMERAD_HAVE_ZMQ
+      auto zmq = std::make_unique<ZmqWriter>(cfg.zmq);
+      if (zmq->open() == NO_ERROR) {
+        logwrite(function, "ZMQ output enabled: endpoint=" + cfg.zmq.endpoint +
+                 " topic=" + cfg.zmq.topic +
+                 " send_hwm=" + std::to_string(cfg.zmq.send_hwm));
+        outputs.push_back(std::move(zmq));
+      }
+      else {
+        logwrite(function, "WARNING ZMQ output failed to open; skipped");
+      }
+#else
+      logwrite(function, "WARNING zmq_enabled but this build was compiled without ZMQ support (ENABLE_ZMQ_OUTPUT=OFF)");
+#endif
     }
 
     if (outputs.empty()) {

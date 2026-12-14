@@ -70,9 +70,9 @@ until an abort or a producer error.
 ## The frame path
 
 A processed frame is fanned out synchronously to every configured output by
-`Interface::dispatch_frame()`, which simply calls `write()` on each in turn. When the whole exposure
-command finishes, `end_exposure()` tells each output, so a multi-frame output such as a data cube
-can finalize its file.
+`Interface::dispatch_frame()`, which simply calls `write()` on each in turn. `begin_exposure()`
+tells each output an exposure command is starting; when it finishes, `end_exposure()` passes its
+result to each output, so a multi-frame output such as a data cube can finalize its file.
 
 Outputs are built once at startup by `Interface::configure_frame_outputs()`, called from
 {source}`camerad/camerad.cpp` for every instrument. It is deliberately not virtual, so no derived

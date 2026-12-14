@@ -43,15 +43,6 @@ jobs:
         run: |
           bash .github/workflows/install-deps.sh
 
-      - name: Build and install zmqpp from source
-        shell: bash
-        run: |
-          git clone --depth 1 https://github.com/zeromq/zmqpp.git /tmp/zmqpp
-          cmake -S /tmp/zmqpp -B /tmp/zmqpp/build
-          cmake --build /tmp/zmqpp/build -j"$(nproc)"
-          sudo cmake --install /tmp/zmqpp/build
-          sudo ldconfig
-
       - name: Configure CMake
         shell: bash
         run: |
@@ -62,6 +53,7 @@ jobs:
             -G Ninja
             -DCMAKE_BUILD_TYPE=${BUILD_TYPE}
             -DCONTROLLER=archon
+            -DENABLE_ZMQ_OUTPUT=ON
           )
 
           cmake "${CMAKE_ARGS[@]}" ..
@@ -98,15 +90,6 @@ jobs:
         shell: bash
         run: |
           bash .github/workflows/install-deps.sh
-
-      - name: Build and install zmqpp from source
-        shell: bash
-        run: |
-          git clone --depth 1 https://github.com/zeromq/zmqpp.git /tmp/zmqpp
-          cmake -S /tmp/zmqpp -B /tmp/zmqpp/build
-          cmake --build /tmp/zmqpp/build -j"$(nproc)"
-          sudo cmake --install /tmp/zmqpp/build
-          sudo ldconfig
 
       # The declared minimum is only true if something builds with it
       - name: Install CMake 3.24.4

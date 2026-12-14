@@ -154,11 +154,6 @@ add_library(camerad::${INTERFACE_TARGET} ALIAS ${INTERFACE_TARGET})
 find_library(CCFITS_LIB CCfits NAMES libCCfits PATHS /usr/local/lib)
 find_library(CFITS_LIB cfitsio NAMES libcfitsio  PATHS /usr/local/lib)
 
-# ZeroMQ
-#
-find_library( ZMQPP_LIB zmqpp NAMES libzmqpp PATHS /usr/local/lib )
-find_library( ZMQ_LIB zmq NAMES libzmq PATHS /usr/local/lib )
-
 # Boost
 #
 find_package(Boost REQUIRED COMPONENTS thread chrono)
