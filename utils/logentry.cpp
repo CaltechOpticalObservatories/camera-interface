@@ -11,7 +11,10 @@
 
 #include "logentry.h"
 
+#include <deque>
+#include <optional>
 #include <pthread.h>
+#include <string_view>
 
 std::mutex loglock; /// mutex to protect from multiple access
 std::ofstream filestream; /// IO stream class
@@ -32,6 +35,28 @@ namespace {
   };
   // Declared after logger_thread so it is destroyed first
   const LoggerShutdown logger_shutdown;
+
+  // Recent ERROR and WARNING entries, so a caller can report what its own command logged
+  constexpr size_t LOGGED_HISTORY = 256;
+  std::mutex logged_lock;
+  std::deque<LoggedMessage> logged;
+  uint64_t logged_sequence = 0;
+
+  std::optional<LogSeverity> severity_of(std::string_view message) {
+    if (message.starts_with("ERROR")) return LogSeverity::Error;
+    if (message.starts_with("WARNING")) return LogSeverity::Warning;
+    return std::nullopt;
+  }
+
+  void remember(LogSeverity severity, const std::string &function, const std::string &message) {
+    const std::string_view word = (severity == LogSeverity::Error) ? "ERROR" : "WARNING";
+    const size_t start = message.find_first_not_of(": ", word.size());
+    std::string text = (start == std::string::npos) ? "" : message.substr(start);
+
+    std::lock_guard<std::mutex> lock(logged_lock);
+    if (logged.size() == LOGGED_HISTORY) logged.pop_front();
+    logged.push_back({++logged_sequence, severity, function, std::move(text)});
+  }
 }
 
 
@@ -215,6 +240,8 @@ void logwrite(const std::string &function, const std::string &message) {
     std::string timestamp = get_timestamp(tmzone_log); // get the current time (defined in utilities.h)
     logmsg << timestamp << "  (" << function << ") " << message << "\n";
 
+    if (const auto severity = severity_of(message)) remember(*severity, function, message);
+
     {
         std::lock_guard<std::mutex> lock(loglock);
         log_queue.push(logmsg.str());
@@ -223,3 +250,25 @@ void logwrite(const std::string &function, const std::string &message) {
 }
 
 /***** logwrite ***************************************************************/
+
+
+/***** log_sequence ***********************************************************/
+uint64_t log_sequence() {
+    std::lock_guard<std::mutex> lock(logged_lock);
+    return logged_sequence;
+}
+
+/***** log_sequence ***********************************************************/
+
+
+/***** logged_since ***********************************************************/
+std::vector<LoggedMessage> logged_since(uint64_t sequence) {
+    std::lock_guard<std::mutex> lock(logged_lock);
+    std::vector<LoggedMessage> newer;
+    for (const auto &entry : logged) {
+        if (entry.sequence > sequence) newer.push_back(entry);
+    }
+    return newer;
+}
+
+/***** logged_since ***********************************************************/

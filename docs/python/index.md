@@ -78,13 +78,15 @@ Only `exit` is missing, since the process belongs to the caller.
 
 ## Errors
 
-A command that fails raises `RuntimeError`, carrying the server's own error detail where there is
-one:
+A command that fails raises `camera_interface.CommandError`, a `RuntimeError` whose text carries
+the command's own reply and the ERROR entries camerad logged while it ran, from any thread
+(readout threads included). `command` names the command and `messages` lists those entries as
+`(function, message)` pairs:
 
 ```python
 try:
     camera.expose("1")
-except RuntimeError as error:
+except camera_interface.CommandError as error:
     log.error("exposure failed: %s", error)
 ```
 
@@ -107,8 +109,11 @@ The frame outputs are configured from the `.cfg` exactly as they are for `camera
 ```python
 for output in camera.output_status():
     print(output["name"], output["frames_written"],
-          output["frames_dropped"], output["last_written"])
+          output["frames_dropped"], output["last_written"], output["last_error"])
 ```
+
+`last_error` holds the output's most recent failure that reached no command, such as the FITS
+writer failing to write a queued frame after `expose()` returned; it is empty when there is none.
 
 :::{warning}
 `output_status()` is a snapshot, never a barrier. The FITS writer queues and drops frames by design,
@@ -126,6 +131,14 @@ camera = camera_interface.Camera("reference.cfg", log_to_stderr=True)
 ```
 
 The C++ log always goes to its daily file under `LOGPATH` regardless.
+
+`set_warning_handler()` hands each WARNING camerad logs to a Python callable, once the command or
+construction that was running returns, so warnings can join the caller's own logging:
+
+```python
+log = logging.getLogger("camera")
+camera_interface.set_warning_handler(lambda function, message: log.warning("%s: %s", function, message))
+```
 
 ## API
 

@@ -186,10 +186,18 @@ namespace Camera {
     out.frames_written = n_written_.load();
     out.frames_dropped = n_dropped_queue_.load() + n_dropped_shutdown_.load();
     {
-      std::lock_guard lock(last_written_mtx_);
+      std::lock_guard lock(status_mtx_);
       out.last_written = last_written_;
+      out.last_error   = last_error_;
     }
     return out;
+  }
+
+  long FitsWriter::fail(const std::string &function, const std::string &message) {
+    logwrite(function, "ERROR " + message);
+    std::lock_guard lock(status_mtx_);
+    last_error_ = message;
+    return ERROR;
   }
 
   void FitsWriter::worker_loop() {
@@ -272,17 +280,15 @@ namespace Camera {
       }
     }
     catch (const CCfits::FitsException &e) {
-      logwrite(function, "ERROR FITS exception writing " + filename + ": " + e.message());
-      return ERROR;
+      return fail(function, "FITS exception writing " + filename + ": " + e.message());
     }
     catch (const std::exception &e) {
-      logwrite(function, "ERROR exception writing " + filename + ": " + e.what());
-      return ERROR;
+      return fail(function, "exception writing " + filename + ": " + e.what());
     }
 
     // Published only after pFits left scope, so the file is readable
     {
-      std::lock_guard lock(last_written_mtx_);
+      std::lock_guard lock(status_mtx_);
       last_written_ = filename;
     }
 
@@ -338,12 +344,10 @@ namespace Camera {
       ++cube.extension_count;
     }
     catch (const CCfits::FitsException &e) {
-      logwrite(function, "ERROR FITS exception writing cube extension: " + e.message());
-      return ERROR;
+      return fail(function, "FITS exception writing cube extension: " + e.message());
     }
     catch (const std::exception &e) {
-      logwrite(function, "ERROR exception writing cube extension: " + std::string(e.what()));
-      return ERROR;
+      return fail(function, "exception writing cube extension: " + std::string(e.what()));
     }
 
     return NO_ERROR;

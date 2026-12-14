@@ -39,6 +39,7 @@ namespace Camera {
     uint64_t    frames_written{0};
     uint64_t    frames_dropped{0};
     std::string last_written;      // empty when the output has no per-frame artifact
+    std::string last_error;        // most recent failure that reached no caller; empty when none
   };
 
   class FrameOutput {
