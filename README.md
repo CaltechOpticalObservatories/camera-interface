@@ -237,7 +237,7 @@ camera.instrument_cmd("roi", "51 60 51 60")
 print(camera.output_status())         # frames written, dropped, last file
 ```
 
-Every command `camerad` accepts is reachable: the base commands are bound as methods, instrument-specific ones go through `instrument_cmd()` (enumerable with `instrument_commands()`), and controller-specific ones such as `raw`, `readacf`, `loadtiming`, `heater` and `sensor` go through `controller_cmd()`, which forwards any other name to the instrument as `camerad` does. Only `exit` is omitted, since the process belongs to the caller.
+Every command `camerad` accepts is reachable: the base commands are bound as methods, instrument-specific ones go through `instrument_cmd()` (enumerable with `instrument_commands()`), and controller-specific ones such as `config`, `clock`, `raw`, `readacf`, `loadtiming`, `heater` and `sensor` go through `controller_cmd()`, which forwards any other name to the instrument as `camerad` does. Only `exit` is omitted, since the process belongs to the caller.
 
 The controller and instrument are fixed at CMake configure time, so `instrument_name()` and `controller_name()` report which build was loaded. A failed command raises `RuntimeError`.
 
@@ -246,6 +246,8 @@ Every build's module is named `camera_interface`. The generic build installs it 
 `output_status()` is a snapshot, never a barrier: the FITS writer queues and drops frames by design because disk is slower than acquisition can be, so nothing here lets a caller stall acquisition by waiting on an output. Anything needing to be woken per frame should attach to the shared-memory segment, which posts semaphores.
 
 Commands release the GIL while they run, so a blocking `expose()` leaves the rest of the process responsive.
+
+[pycamerad](https://github.com/COO-Utilities/pycamerad) wraps the module in typed methods, and [libby-camerad](https://github.com/COO-Utilities/libby-camerad) serves a camera as libby keywords on top of it; see [Packages built on the module](https://caltechopticalobservatories.github.io/camera-interface/python/#packages-built-on-the-module).
 
 Logging follows `LOG_STDERR` from the `.cfg`; pass `log_to_stderr=` to override it per session. The C++ log always goes to its daily file under `LOGPATH`.
 

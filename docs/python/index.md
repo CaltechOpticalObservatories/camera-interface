@@ -18,6 +18,15 @@ camera.expose("1")
 Use it when the caller *is* the control system, so the text protocol would only be overhead. Keep
 `camerad` when several clients share one camera, or when the camera must outlive the client.
 
+## Packages built on the module
+
+- [pycamerad](https://github.com/COO-Utilities/pycamerad) wraps `Camera` in typed methods, so
+  `exptime()` returns a float and `set_config()` takes a dict. Subclass it for instrument commands.
+- [libby-camerad](https://github.com/COO-Utilities/libby-camerad) builds on pycamerad to publish the
+  camera as [libby](https://github.com/CaltechOpticalObservatories/libby) keywords, as a service a
+  project's own libby daemon composes. A sequencer in another process drives the camera through
+  those keywords.
+
 ## Installing
 
 `pip install` compiles `camerad` and the module together and puts both in the environment, so

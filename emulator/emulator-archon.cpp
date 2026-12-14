@@ -732,6 +732,23 @@ namespace Archon {
   /***** Interface::rconfig ***************************************************/
 
 
+  /***** Interface::load_parameter ********************************************/
+  /**
+   * @brief      apply a parameter's value from emulated configuration memory
+   * @param[in]  name  parameter name
+   * @return     ERROR or NO_ERROR
+   */
+  long Interface::load_parameter(const std::string &name) {
+    const auto entry = this->parammap.find(name);
+    if (entry == this->parammap.end()) {
+      std::cerr << get_timestamp() << " (Archon::Interface::load_parameter) ERROR: " << name << " not found in parammap\n";
+      return ERROR;
+    }
+    return this->write_parameter(name + " " + entry->second.value);
+  }
+  /***** Interface::load_parameter ********************************************/
+
+
   /***** Interface::write_parameter *******************************************/
   /**
    * @brief      writes parameter to emulated configuration memory
