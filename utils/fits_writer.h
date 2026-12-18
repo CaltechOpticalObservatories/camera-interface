@@ -69,6 +69,8 @@ namespace Camera {
       void worker_loop();
       long write_fits_file(const QueuedFrame &frame);
       long write_cube_frame(const QueuedFrame &frame);
+      // Log an ERROR and keep it for status(), since the worker's failures reach no caller
+      long fail(const std::string &function, const std::string &message);
       void close_cubes();
       std::string make_filename(const FrameMetadata &meta);
       // Resolve the target directory, creating today's autodir subdir on demand.
@@ -103,7 +105,8 @@ namespace Camera {
 
       // Off mtx_ so a status query never contends with write()
       std::string last_written_;
-      mutable std::mutex last_written_mtx_;
+      std::string last_error_;
+      mutable std::mutex status_mtx_;
 
       std::atomic<uint64_t> n_received_{0};
       std::atomic<uint64_t> n_written_{0};

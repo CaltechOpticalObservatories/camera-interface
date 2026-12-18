@@ -232,12 +232,12 @@ camera.expose("1")
 
 print(camera.instrument_commands())   # this build's instrument-specific commands
 camera.instrument_cmd("roi", "51 60 51 60")
-print(camera.output_status())         # frames written, dropped, last file
+print(camera.output_status())         # frames written, dropped, last file, last error
 ```
 
 Every command `camerad` accepts is reachable: the base commands are bound as methods, instrument-specific ones go through `instrument_cmd()` (enumerable with `instrument_commands()`), and controller-specific ones such as `config`, `clock`, `raw`, `readacf`, `loadtiming`, `heater` and `sensor` go through `controller_cmd()`, which forwards any other name to the instrument as `camerad` does. Only `exit` is omitted, since the process belongs to the caller.
 
-The controller and instrument are fixed at CMake configure time, so `instrument_name()` and `controller_name()` report which build was loaded. A failed command raises `RuntimeError`.
+The controller and instrument are fixed at CMake configure time, so `instrument_name()` and `controller_name()` report which build was loaded. A failed command raises `camera_interface.CommandError`, a `RuntimeError` carrying the ERROR entries camerad logged while it ran; `set_warning_handler()` passes logged WARNINGs to a Python callable.
 
 Every build's module is named `camera_interface`. The generic build installs it at the top level, and an instrument repository installs it inside a package of its own ([Composing the core](#composing-the-core)), so several instruments can share one environment. Importing several instruments into one process is intended to be supported but is not yet tested; for now, use one instrument per process.
 

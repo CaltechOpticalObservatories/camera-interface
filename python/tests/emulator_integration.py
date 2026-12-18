@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import pathlib
 import sys
+import tempfile
 import time
 
 import camera_interface
@@ -71,6 +72,43 @@ def check_raw_needs_enabling(camera: camera_interface.Camera) -> None:
     except RuntimeError:
         return
     raise CheckFailed("raw read was accepted with RAWENABLE=0")
+
+
+def check_error_detail(camera: camera_interface.Camera) -> None:
+    """Confirm a failure that returns no reply text still says why, from camerad's log."""
+    try:
+        camera.load("/nonexistent.acf")
+    except camera_interface.CommandError as failure:
+        print(f"error detail: {failure}")
+        check(failure.command == "load", f"expected command load, got {failure.command}")
+        check("nonexistent.acf" in str(failure), f"no logged reason in {failure}")
+        check(any("nonexistent.acf" in message for _, message in failure.messages),
+              f"no logged reason in messages {failure.messages}")
+        return
+    raise CheckFailed("loading a missing ACF was accepted")
+
+
+def check_warnings_reach_handler(config_path: str) -> None:
+    """Confirm a camerad WARNING reaches the handler once construction returns.
+
+    Built from a copy of the config with a bad frame output value and no
+    outputs, so it neither touches the controller nor the outputs under test.
+    """
+    lines = [line for line in pathlib.Path(config_path).read_text().splitlines()
+             if not line.startswith(("FITS_", "SHM_"))]
+    lines += ["FITS_ENABLED=no", "SHM_ENABLED=no", "FITS_QUEUE_SIZE=many"]
+
+    warnings: list[tuple[str, str]] = []
+    camera_interface.set_warning_handler(lambda function, message: warnings.append((function, message)))
+    with tempfile.NamedTemporaryFile("w", suffix=".cfg") as config:
+        config.write("\n".join(lines) + "\n")
+        config.flush()
+        camera_interface.Camera(config.name, log_to_stderr=True)
+    camera_interface.set_warning_handler(None)
+
+    print(f"warnings: {warnings}")
+    check(any("FITS_QUEUE_SIZE" in message for _, message in warnings),
+          f"the bad FITS_QUEUE_SIZE warning did not reach the handler: {warnings}")
 
 
 def config_values(reply: str) -> dict[str, str]:
@@ -139,11 +177,13 @@ def run(config_path: str, fits_dir: pathlib.Path, expected_instrument: str,
         shm_dir: pathlib.Path | None, segment: str | None) -> None:
     """Take exposures through the module and verify they reached disk."""
     check_build_identity(expected_instrument)
+    check_warnings_reach_handler(config_path)
 
     before = set(fits_dir.glob("*.fits"))
 
     camera = camera_interface.Camera(config_path, log_to_stderr=True)
     camera.open()
+    check_error_detail(camera)
     camera.load()
     camera.power("on")
     # A load selects no exposure mode

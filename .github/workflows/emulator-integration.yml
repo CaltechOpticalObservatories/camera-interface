@@ -29,7 +29,7 @@ jobs:
         git clone --depth 1 https://github.com/zeromq/zmqpp.git /tmp/zmqpp
         cd /tmp/zmqpp
         mkdir build && cd build
-        cmake ..
+        cmake .. -DCMAKE_POLICY_VERSION_MINIMUM=3.5
         make -j$(nproc)
         sudo make install
         sudo ldconfig
@@ -39,7 +39,7 @@ jobs:
         git clone --depth 1 https://github.com/milk-org/ImageStreamIO.git /tmp/ImageStreamIO
         cd /tmp/ImageStreamIO
         mkdir build && cd build
-        cmake ..
+        cmake .. -DCMAKE_POLICY_VERSION_MINIMUM=3.5
         make -j$(nproc)
         sudo make install
         sudo ldconfig
@@ -110,7 +110,7 @@ jobs:
         git clone --depth 1 https://github.com/zeromq/zmqpp.git /tmp/zmqpp
         cd /tmp/zmqpp
         mkdir build && cd build
-        cmake ..
+        cmake .. -DCMAKE_POLICY_VERSION_MINIMUM=3.5
         make -j$(nproc)
         sudo make install
         sudo ldconfig
