@@ -294,10 +294,10 @@ confirming that a reply came back. The commands most worth knowing:</p>
 </dl>
 <p>The server itself parses <code class="docutils literal notranslate"><span class="pre">FRAME</span></code>, <code class="docutils literal notranslate"><span class="pre">STATUS</span></code> and <code class="docutils literal notranslate"><span class="pre">SYSTEM</span></code> replies for its own bookkeeping, so use
 <code class="docutils literal notranslate"><span class="pre">native</span></code> for inspection rather than as a control path.</p>
-<p>Beyond <code class="docutils literal notranslate"><span class="pre">native</span></code>, the Archon-specific commands are <code class="docutils literal notranslate"><span class="pre">raw</span></code> for pre-CDS sample capture, <code class="docutils literal notranslate"><span class="pre">getp</span></code> and
+<p>Beyond <code class="docutils literal notranslate"><span class="pre">native</span></code>, the Archon-specific commands are <code class="docutils literal notranslate"><span class="pre">config</span></code> for configuration memory, <code class="docutils literal notranslate"><span class="pre">raw</span></code> for pre-CDS sample capture, <code class="docutils literal notranslate"><span class="pre">getp</span></code> and
 <code class="docutils literal notranslate"><span class="pre">setp</span></code> for parameters, <code class="docutils literal notranslate"><span class="pre">inreg</span></code> for a VCPU input register, <code class="docutils literal notranslate"><span class="pre">loadtiming</span></code> and <code class="docutils literal notranslate"><span class="pre">readacf</span></code> for loading,
 <code class="docutils literal notranslate"><span class="pre">acfmode</span></code> for ACF mode sections, <code class="docutils literal notranslate"><span class="pre">autofetch_mode</span></code>, and <code class="docutils literal notranslate"><span class="pre">heater</span></code> and <code class="docutils literal notranslate"><span class="pre">sensor</span></code> for the thermal modules. The
-<a class="reference internal" href="#raw-samples">raw samples</a> and <a class="reference internal" href="#heater-and-sensor">heater and sensor</a> syntax is below.</p>
+<a class="reference internal" href="#configuration-memory">configuration memory</a>, <a class="reference internal" href="#raw-samples">raw samples</a> and <a class="reference internal" href="#heater-and-sensor">heater and sensor</a> syntax is below.</p>
 </section>
 <section id="arc-astrocam">
 <h2>ARC (AstroCam)<a class="headerlink" href="#arc-astrocam" title="Link to this heading">¶</a></h2>
@@ -311,6 +311,86 @@ the instrument handles them.</p>
 </div>
 <p>Passing three-letter DSP commands through to an ARC controller is therefore not currently possible
 from the command interface.</p>
+</section>
+<section id="configuration-memory">
+<h2>Configuration memory<a class="headerlink" href="#configuration-memory" title="Link to this heading">¶</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">config</span></code> reads and writes any <code class="docutils literal notranslate"><span class="pre">[CONFIG]</span></code> key of the loaded ACF on a running controller, so a value
+can be tried without editing the ACF and loading it again. Keys use the ACF’s own names.</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">config</span> <span class="p">[</span> <span class="o">&lt;</span><span class="n">KEY</span><span class="o">&gt;</span> <span class="p">[</span><span class="o">...</span><span class="p">]</span> <span class="o">|</span> <span class="o">&lt;</span><span class="n">KEY</span><span class="o">&gt;=&lt;</span><span class="n">VAL</span><span class="o">&gt;</span> <span class="p">[</span><span class="o">...</span><span class="p">]</span> <span class="o">|</span> <span class="nb">list</span> <span class="p">[</span><span class="o">&lt;</span><span class="n">glob</span><span class="o">&gt;</span><span class="p">]</span> <span class="o">|</span> <span class="n">diff</span> <span class="o">|</span> <span class="n">constant</span> <span class="o">&lt;</span><span class="n">NAME</span><span class="o">&gt;</span><span class="p">[</span><span class="o">=&lt;</span><span class="n">VAL</span><span class="o">&gt;</span><span class="p">]</span> <span class="p">]</span>
+</pre></div>
+</div>
+<div class="table-wrapper colwidths-auto docutils container">
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Form</p></th>
+<th class="head"><p>Effect</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">config</span> <span class="pre">&lt;KEY&gt;</span> <span class="pre">...</span></code></p></td>
+<td><p>Report the keys as <code class="docutils literal notranslate"><span class="pre">KEY=VALUE</span></code> lines</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">config</span> <span class="pre">&lt;KEY&gt;=&lt;VAL&gt;</span> <span class="pre">...</span></code></p></td>
+<td><p>Write the keys, then send each apply command the batch needs once</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">config</span> <span class="pre">list</span> <span class="pre">[&lt;glob&gt;]</span></code></p></td>
+<td><p>Report every key matching the glob, e.g. <code class="docutils literal notranslate"><span class="pre">config</span> <span class="pre">list</span> <span class="pre">MOD9/*</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">config</span> <span class="pre">diff</span></code></p></td>
+<td><p>Report each key whose value differs from the ACF file, as <code class="docutils literal notranslate"><span class="pre">KEY=&lt;live&gt;</span></code> then a tab and <code class="docutils literal notranslate"><span class="pre">ACF=&lt;file&gt;</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">config</span> <span class="pre">constant</span> <span class="pre">&lt;NAME&gt;[=&lt;VAL&gt;]</span></code></p></td>
+<td><p>Read or write the constant <code class="docutils literal notranslate"><span class="pre">NAME</span></code> without knowing which <code class="docutils literal notranslate"><span class="pre">CONSTANTn</span></code> holds it</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Every key in a batch is checked before anything is written, so one unknown key rejects the batch.
+The apply command follows the key:</p>
+<div class="table-wrapper colwidths-auto docutils container">
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Keys</p></th>
+<th class="head"><p>Applied with</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">MODn/DIO_*</span></code>, <code class="docutils literal notranslate"><span class="pre">MODn/VCPU_*</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">APPLYDIOn</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>other <code class="docutils literal notranslate"><span class="pre">MODn/*</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">APPLYMODn</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">LINECOUNT</span></code>, <code class="docutils literal notranslate"><span class="pre">PIXELCOUNT</span></code>, <code class="docutils literal notranslate"><span class="pre">SAMPLEMODE</span></code>, <code class="docutils literal notranslate"><span class="pre">FRAMEMODE</span></code>, <code class="docutils literal notranslate"><span class="pre">LINESCAN</span></code>, <code class="docutils literal notranslate"><span class="pre">TAPLINES</span></code>, <code class="docutils literal notranslate"><span class="pre">TAPLINEn</span></code>, <code class="docutils literal notranslate"><span class="pre">SHP1/2</span></code>, <code class="docutils literal notranslate"><span class="pre">SHD1/2</span></code>, <code class="docutils literal notranslate"><span class="pre">RAW*</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">APPLYCDS</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">TRIG*</span></code>, <code class="docutils literal notranslate"><span class="pre">EXTCLOCK</span></code>, <code class="docutils literal notranslate"><span class="pre">FANDISABLE</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">APPLYSYSTEM</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">PARAMETERn</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">LOADPARAM</span> <span class="pre">&lt;name&gt;</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">LINES</span></code>, <code class="docutils literal notranslate"><span class="pre">LINEn</span></code>, <code class="docutils literal notranslate"><span class="pre">STATES</span></code>, <code class="docutils literal notranslate"><span class="pre">STATEn/*</span></code>, <code class="docutils literal notranslate"><span class="pre">PARAMETERS</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">LOADTIMING</span></code>, refused during an exposure</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">CONSTANTn</span></code></p></td>
+<td><p>whatever the keys that use the constant need</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>A constant takes effect where it is used, such as a clock level, slew rate or clamp, so a
+<code class="docutils literal notranslate"><span class="pre">CONSTANTn</span></code> write re-applies every key whose value names it: <code class="docutils literal notranslate"><span class="pre">APPLYMODn</span></code> for module keys and
+<code class="docutils literal notranslate"><span class="pre">LOADTIMING</span></code> for <code class="docutils literal notranslate"><span class="pre">STATEn/*</span></code> levels, which is refused during an exposure. A constant nothing uses is
+only written. For example, with <code class="docutils literal notranslate"><span class="pre">MOD4/FASTSLEWRATE1=FASTSLEW</span></code>:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>$ config constant FASTSLEW=750
+CONSTANT1=FASTSLEW=750
+</pre></div>
+</div>
+<p>writes <code class="docutils literal notranslate"><span class="pre">CONSTANT1</span></code> and sends <code class="docutils literal notranslate"><span class="pre">APPLYMOD03</span></code>.</p>
+<p>Any other key, such as <code class="docutils literal notranslate"><span class="pre">BIGBUF</span></code>, <code class="docutils literal notranslate"><span class="pre">IP</span></code> or <code class="docutils literal notranslate"><span class="pre">PORT</span></code>, takes effect only with <code class="docutils literal notranslate"><span class="pre">load</span></code> and is refused.
+<code class="docutils literal notranslate"><span class="pre">PARAMETERn</span></code> and <code class="docutils literal notranslate"><span class="pre">CONSTANTn</span></code> writes keep the name they define; use <code class="docutils literal notranslate"><span class="pre">setp</span></code> to change only a
+parameter’s value. Written values last until the next <code class="docutils literal notranslate"><span class="pre">load</span></code>.</p>
 </section>
 <section id="raw-samples">
 <h2>Raw samples<a class="headerlink" href="#raw-samples" title="Link to this heading">¶</a></h2>
@@ -449,9 +529,12 @@ verbatim beside the type of every slot it could refer to, leaving the reader to 
 </section>
 <section id="bias-voltages">
 <h2>Bias voltages<a class="headerlink" href="#bias-voltages" title="Link to this heading">¶</a></h2>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">bias</span> <span class="p">[</span> <span class="nb">list</span> <span class="p">[</span><span class="o">&lt;</span><span class="n">mod</span><span class="o">&gt;</span><span class="p">]</span> <span class="o">|</span> <span class="o">&lt;</span><span class="n">mod</span><span class="o">&gt;</span> <span class="o">&lt;</span><span class="n">chan</span><span class="o">&gt;</span> <span class="p">[</span> <span class="o">&lt;</span><span class="n">volts</span><span class="o">&gt;</span> <span class="o">|</span> <span class="o">&lt;</span><span class="n">FIELD</span><span class="o">&gt;</span> <span class="o">&lt;</span><span class="n">VAL</span><span class="o">&gt;</span> <span class="o">...</span> <span class="p">]</span> <span class="p">]</span>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">bias</span> <span class="p">[</span> <span class="nb">list</span> <span class="p">[</span><span class="o">&lt;</span><span class="n">mod</span><span class="o">&gt;</span><span class="p">]</span> <span class="o">|</span> <span class="o">&lt;</span><span class="n">channel</span><span class="o">&gt;</span> <span class="p">[</span> <span class="o">&lt;</span><span class="n">volts</span><span class="o">&gt;</span> <span class="o">|</span> <span class="o">&lt;</span><span class="n">FIELD</span><span class="o">&gt;</span> <span class="o">&lt;</span><span class="n">VAL</span><span class="o">&gt;</span> <span class="o">...</span> <span class="p">]</span> <span class="p">]</span>
 </pre></div>
 </div>
+<p><code class="docutils literal notranslate"><span class="pre">&lt;channel&gt;</span></code> is either <code class="docutils literal notranslate"><span class="pre">&lt;mod&gt;</span> <span class="pre">&lt;chan&gt;</span></code> or the channel’s <code class="docutils literal notranslate"><span class="pre">LABEL</span></code>, quoted when it contains spaces:
+<code class="docutils literal notranslate"><span class="pre">bias</span> <span class="pre">&quot;Bias</span> <span class="pre">Gate&quot;</span> <span class="pre">2.4</span></code> and <code class="docutils literal notranslate"><span class="pre">bias</span> <span class="pre">10</span> <span class="pre">1</span> <span class="pre">2.4</span></code> set the same key. A label that matches no channel, or
+more than one, is refused.</p>
 <p>A bias board’s channels fall into banks that share a key prefix, and the banks differ in what they
 carry, so a channel is addressed by a number that spans the whole board:</p>
 <div class="table-wrapper colwidths-auto docutils container">
@@ -511,6 +594,28 @@ MOD10 chan 26 LVHC V=0.0 ORDER=1 ENABLE=0 IL=50 LABEL="Misc 1"
 <p class="admonition-title">Note</p>
 <p>Values come from configuration memory, so they report what the board was asked for rather than a
 measurement of what it is doing.</p>
+</div>
+</section>
+<section id="clock-channels">
+<h2>Clock channels<a class="headerlink" href="#clock-channels" title="Link to this heading">¶</a></h2>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">clock</span> <span class="p">[</span> <span class="nb">list</span> <span class="p">[</span><span class="o">&lt;</span><span class="n">mod</span><span class="o">&gt;</span><span class="p">]</span> <span class="o">|</span> <span class="o">&lt;</span><span class="n">channel</span><span class="o">&gt;</span> <span class="p">[</span> <span class="n">on</span> <span class="o">|</span> <span class="n">off</span> <span class="o">|</span> <span class="n">slewrate</span> <span class="n">fast</span><span class="o">|</span><span class="n">slow</span> <span class="o">&lt;</span><span class="n">V</span><span class="o">/</span><span class="n">us</span><span class="o">&gt;</span> <span class="p">]</span> <span class="p">]</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">&lt;channel&gt;</span></code> is <code class="docutils literal notranslate"><span class="pre">&lt;mod&gt;</span> <span class="pre">&lt;chan&gt;</span></code> or the channel’s <code class="docutils literal notranslate"><span class="pre">MODm/LABELi</span></code>, quoted when it contains spaces. A
+clock channel is any pair of <code class="docutils literal notranslate"><span class="pre">MODm/LABELi</span></code> and <code class="docutils literal notranslate"><span class="pre">MODm/ENABLEi</span></code> keys in the loaded ACF, so Driver and
+DriverX boards are handled alike. <code class="docutils literal notranslate"><span class="pre">on</span></code> and <code class="docutils literal notranslate"><span class="pre">off</span></code> write <code class="docutils literal notranslate"><span class="pre">MODm/ENABLEi</span></code> and apply the module. <code class="docutils literal notranslate"><span class="pre">slewrate</span></code>
+writes <code class="docutils literal notranslate"><span class="pre">MODm/FASTSLEWRATEi</span></code> or <code class="docutils literal notranslate"><span class="pre">MODm/SLOWSLEWRATEi</span></code> (0.001 to 1000 V/us) and applies the module;
+the reply shows the value it replaced, since a rate that named a constant no longer follows it.
+To change every channel that uses a constant, write the constant with <code class="docutils literal notranslate"><span class="pre">config</span> <span class="pre">constant</span></code>.</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>$ clock "PhiDes Q1" off
+MOD4 chan 2 ENABLE=0 FASTSLEWRATE=FASTSLEW SLOWSLEWRATE=100 LABEL="PhiDes Q1"
+$ clock "PhiDes Q1" slewrate fast 300
+MOD4 chan 2 ENABLE=0 FASTSLEWRATE=300 SLOWSLEWRATE=100 LABEL="PhiDes Q1" (was FASTSLEW)
+$ clock list 4
+MOD4 chan 1 ENABLE=1 FASTSLEWRATE=500 SLOWSLEWRATE=100 LABEL="VRstOn"
+MOD4 chan 2 ENABLE=0 FASTSLEWRATE=300 SLOWSLEWRATE=100 LABEL="PhiDes Q1"
+...
+</pre></div>
 </div>
 </section>
 <section id="heater-and-sensor">
@@ -649,12 +754,14 @@ sufficiently recent backplane.</p>
 <li><a class="reference internal" href="#">Controller commands</a><ul>
 <li><a class="reference internal" href="#archon">Archon</a></li>
 <li><a class="reference internal" href="#arc-astrocam">ARC (AstroCam)</a></li>
+<li><a class="reference internal" href="#configuration-memory">Configuration memory</a></li>
 <li><a class="reference internal" href="#raw-samples">Raw samples</a><ul>
 <li><a class="reference internal" href="#interpreting-the-samples">Interpreting the samples</a></li>
 <li><a class="reference internal" href="#module-types-and-the-rawsel-range">Module types and the RAWSEL range</a></li>
 </ul>
 </li>
 <li><a class="reference internal" href="#bias-voltages">Bias voltages</a></li>
+<li><a class="reference internal" href="#clock-channels">Clock channels</a></li>
 <li><a class="reference internal" href="#heater-and-sensor">Heater and sensor</a><ul>
 <li><a class="reference internal" href="#heater">heater</a></li>
 <li><a class="reference internal" href="#sensor">sensor</a></li>

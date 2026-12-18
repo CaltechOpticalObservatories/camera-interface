@@ -287,6 +287,17 @@ then the command set is available as methods.</p>
 </div>
 <p>Use it when the caller <em>is</em> the control system, so the text protocol would only be overhead. Keep
 <code class="docutils literal notranslate"><span class="pre">camerad</span></code> when several clients share one camera, or when the camera must outlive the client.</p>
+<section id="packages-built-on-the-module">
+<h2>Packages built on the module<a class="headerlink" href="#packages-built-on-the-module" title="Link to this heading">¶</a></h2>
+<ul class="simple">
+<li><p><a class="reference external" href="https://github.com/COO-Utilities/pycamerad">pycamerad</a> wraps <code class="docutils literal notranslate"><span class="pre">Camera</span></code> in typed methods, so
+<code class="docutils literal notranslate"><span class="pre">exptime()</span></code> returns a float and <code class="docutils literal notranslate"><span class="pre">set_config()</span></code> takes a dict. Subclass it for instrument commands.</p></li>
+<li><p><a class="reference external" href="https://github.com/COO-Utilities/libby-camerad">libby-camerad</a> builds on pycamerad to publish the
+camera as <a class="reference external" href="https://github.com/CaltechOpticalObservatories/libby">libby</a> keywords, as a service a
+project’s own libby daemon composes. A sequencer in another process drives the camera through
+those keywords.</p></li>
+</ul>
+</section>
 <section id="installing">
 <h2>Installing<a class="headerlink" href="#installing" title="Link to this heading">¶</a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span></code> compiles <code class="docutils literal notranslate"><span class="pre">camerad</span></code> and the module together and puts both in the environment, so
@@ -331,11 +342,13 @@ other Archon-only commands. It forwards any other name to the instrument, as cam
 </section>
 <section id="errors">
 <h2>Errors<a class="headerlink" href="#errors" title="Link to this heading">¶</a></h2>
-<p>A command that fails raises <code class="docutils literal notranslate"><span class="pre">RuntimeError</span></code>, carrying the server’s own error detail where there is
-one:</p>
+<p>A command that fails raises <code class="docutils literal notranslate"><span class="pre">camera_interface.CommandError</span></code>, a <code class="docutils literal notranslate"><span class="pre">RuntimeError</span></code> whose text carries
+the command’s own reply and the ERROR entries camerad logged while it ran, from any thread
+(readout threads included). <code class="docutils literal notranslate"><span class="pre">command</span></code> names the command and <code class="docutils literal notranslate"><span class="pre">messages</span></code> lists those entries as
+<code class="docutils literal notranslate"><span class="pre">(function,</span> <span class="pre">message)</span></code> pairs:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">try</span><span class="p">:</span>
     <span class="n">camera</span><span class="o">.</span><span class="n">expose</span><span class="p">(</span><span class="s2">"1"</span><span class="p">)</span>
-<span class="k">except</span> <span class="ne">RuntimeError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
+<span class="k">except</span> <span class="n">camera_interface</span><span class="o">.</span><span class="n">CommandError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
     <span class="n">log</span><span class="o">.</span><span class="n">error</span><span class="p">(</span><span class="s2">"exposure failed: </span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span> <span class="n">error</span><span class="p">)</span>
 </pre></div>
 </div>
@@ -355,9 +368,11 @@ issuing conflicting commands from several threads is still a logic error.</p>
 <code class="docutils literal notranslate"><span class="pre">output_status()</span></code> reports on them. It returns a list of dicts, one per configured output:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">for</span> <span class="n">output</span> <span class="ow">in</span> <span class="n">camera</span><span class="o">.</span><span class="n">output_status</span><span class="p">():</span>
     <span class="nb">print</span><span class="p">(</span><span class="n">output</span><span class="p">[</span><span class="s2">"name"</span><span class="p">],</span> <span class="n">output</span><span class="p">[</span><span class="s2">"frames_written"</span><span class="p">],</span>
-          <span class="n">output</span><span class="p">[</span><span class="s2">"frames_dropped"</span><span class="p">],</span> <span class="n">output</span><span class="p">[</span><span class="s2">"last_written"</span><span class="p">])</span>
+          <span class="n">output</span><span class="p">[</span><span class="s2">"frames_dropped"</span><span class="p">],</span> <span class="n">output</span><span class="p">[</span><span class="s2">"last_written"</span><span class="p">],</span> <span class="n">output</span><span class="p">[</span><span class="s2">"last_error"</span><span class="p">])</span>
 </pre></div>
 </div>
+<p><code class="docutils literal notranslate"><span class="pre">last_error</span></code> holds the output’s most recent failure that reached no command, such as the FITS
+writer failing to write a queued frame after <code class="docutils literal notranslate"><span class="pre">expose()</span></code> returned; it is empty when there is none.</p>
 <div class="admonition warning">
 <p class="admonition-title">Warning</p>
 <p><code class="docutils literal notranslate"><span class="pre">output_status()</span></code> is a snapshot, never a barrier. The FITS writer queues and drops frames by design,
@@ -373,6 +388,12 @@ serialize acquisition behind disk I/O. Anything that must be woken per frame sho
 </pre></div>
 </div>
 <p>The C++ log always goes to its daily file under <code class="docutils literal notranslate"><span class="pre">LOGPATH</span></code> regardless.</p>
+<p><code class="docutils literal notranslate"><span class="pre">set_warning_handler()</span></code> hands each WARNING camerad logs to a Python callable, once the command or
+construction that was running returns, so warnings can join the caller’s own logging:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">log</span> <span class="o">=</span> <span class="n">logging</span><span class="o">.</span><span class="n">getLogger</span><span class="p">(</span><span class="s2">"camera"</span><span class="p">)</span>
+<span class="n">camera_interface</span><span class="o">.</span><span class="n">set_warning_handler</span><span class="p">(</span><span class="k">lambda</span> <span class="n">function</span><span class="p">,</span> <span class="n">message</span><span class="p">:</span> <span class="n">log</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="s2">"</span><span class="si">%s</span><span class="s2">: </span><span class="si">%s</span><span class="s2">"</span><span class="p">,</span> <span class="n">function</span><span class="p">,</span> <span class="n">message</span><span class="p">))</span>
+</pre></div>
+</div>
 </section>
 <section id="api">
 <h2>API<a class="headerlink" href="#api" title="Link to this heading">¶</a></h2>
@@ -496,7 +517,7 @@ call open() for that.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="camera_interface.Camera.output_status">
 <span class="sig-name descname"><span class="pre">output_status</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">self</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#camera_interface.Camera" title="camera_interface.Camera"><span class="pre">camera_interface.Camera</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">list</span></span></span><a class="headerlink" href="#camera_interface.Camera.output_status" title="Link to this definition">¶</a></dt>
-<dd><p>Return a per-output snapshot of frames written, dropped, and last file</p>
+<dd><p>Return a per-output snapshot of frames written, dropped, last file and last error</p>
 </dd></dl>
 
 <dl class="py method">
@@ -513,6 +534,13 @@ call open() for that.</p>
 
 </dd></dl>
 
+<dl class="py exception">
+<dt class="sig sig-object py" id="camera_interface.CommandError">
+<em class="property"><span class="pre">exception</span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">camera_interface.</span></span><span class="sig-name descname"><span class="pre">CommandError</span></span><a class="headerlink" href="#camera_interface.CommandError" title="Link to this definition">¶</a></dt>
+<dd><p>A camera command failed. command names it; messages lists the
+(function, message) ERROR entries camerad logged while it ran.</p>
+</dd></dl>
+
 <dl class="py function">
 <dt class="sig sig-object py" id="camera_interface.controller_name">
 <span class="sig-prename descclassname"><span class="pre">camera_interface.</span></span><span class="sig-name descname"><span class="pre">controller_name</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">str</span></span></span><a class="headerlink" href="#camera_interface.controller_name" title="Link to this definition">¶</a></dt>
@@ -523,6 +551,13 @@ call open() for that.</p>
 <dt class="sig sig-object py" id="camera_interface.instrument_name">
 <span class="sig-prename descclassname"><span class="pre">camera_interface.</span></span><span class="sig-name descname"><span class="pre">instrument_name</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">str</span></span></span><a class="headerlink" href="#camera_interface.instrument_name" title="Link to this definition">¶</a></dt>
 <dd><p>Return the instrument this module was built for</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="camera_interface.set_warning_handler">
+<span class="sig-prename descclassname"><span class="pre">camera_interface.</span></span><span class="sig-name descname"><span class="pre">set_warning_handler</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">handler</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#camera_interface.set_warning_handler" title="Link to this definition">¶</a></dt>
+<dd><p>Call handler(function, message) for each WARNING camerad logs, once
+the command or construction that was running returns; None stops it</p>
 </dd></dl>
 
 </section>
@@ -603,6 +638,7 @@ configuration alone, and then needs <code class="docutils literal notranslate"><
           <div class="toc-tree">
             <ul>
 <li><a class="reference internal" href="#">Python bindings</a><ul>
+<li><a class="reference internal" href="#packages-built-on-the-module">Packages built on the module</a></li>
 <li><a class="reference internal" href="#installing">Installing</a></li>
 <li><a class="reference internal" href="#command-coverage">Command coverage</a></li>
 <li><a class="reference internal" href="#errors">Errors</a></li>
@@ -634,8 +670,10 @@ configuration alone, and then needs <code class="docutils literal notranslate"><
 <li><a class="reference internal" href="#camera_interface.Camera.test"><code class="docutils literal notranslate"><span class="pre">Camera.test()</span></code></a></li>
 </ul>
 </li>
+<li><a class="reference internal" href="#camera_interface.CommandError"><code class="docutils literal notranslate"><span class="pre">CommandError</span></code></a></li>
 <li><a class="reference internal" href="#camera_interface.controller_name"><code class="docutils literal notranslate"><span class="pre">controller_name()</span></code></a></li>
 <li><a class="reference internal" href="#camera_interface.instrument_name"><code class="docutils literal notranslate"><span class="pre">instrument_name()</span></code></a></li>
+<li><a class="reference internal" href="#camera_interface.set_warning_handler"><code class="docutils literal notranslate"><span class="pre">set_warning_handler()</span></code></a></li>
 </ul>
 </li>
 <li><a class="reference internal" href="#examples">Examples</a></li>

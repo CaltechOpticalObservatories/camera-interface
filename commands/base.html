@@ -322,7 +322,7 @@ unless the instrument claims them.</p>
 <td><p>Set or get the image base name</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">bias</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">bias</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">bias</span> <span class="pre">[</span> <span class="pre">?</span> <span class="pre">|</span> <span class="pre">list</span> <span class="pre">[&lt;mod&gt;]</span> <span class="pre">|</span> <span class="pre">&lt;mod&gt;</span> <span class="pre">&lt;chan&gt;</span> <span class="pre">|</span> <span class="pre">&lt;label&gt;</span> <span class="pre">[</span> <span class="pre">&lt;volts&gt;</span> <span class="pre">|</span> <span class="pre">&lt;FIELD&gt;</span> <span class="pre">&lt;VAL&gt;</span> <span class="pre">...</span> <span class="pre">]</span> <span class="pre">]</span></code></p></td>
 <td><p>any</p></td>
 <td><p>Read or set the attributes of a bias channel, or list them all</p></td>
 </tr>
@@ -331,10 +331,20 @@ unless the instrument claims them.</p>
 <td><p>any</p></td>
 <td><p>Set or get the binning factor Not implemented: the Archon interface logs <cite>not yet implemented</cite> and returns an error.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">close</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">clock</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">clock</span> <span class="pre">[</span> <span class="pre">?</span> <span class="pre">|</span> <span class="pre">list</span> <span class="pre">[&lt;mod&gt;]</span> <span class="pre">|</span> <span class="pre">&lt;mod&gt;</span> <span class="pre">&lt;chan&gt;</span> <span class="pre">|</span> <span class="pre">&lt;label&gt;</span> <span class="pre">[</span> <span class="pre">on</span> <span class="pre">|</span> <span class="pre">off</span> <span class="pre">]</span> <span class="pre">]</span></code></p></td>
+<td><p>Archon</p></td>
+<td><p>Enable, disable, set the slew rate of, or report a clock driver channel by label or number</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">close</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">close</span></code></p></td>
 <td><p>any</p></td>
 <td><p>Disconnect from the controller</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">config</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">config</span> <span class="pre">[</span> <span class="pre">?</span> <span class="pre">|</span> <span class="pre">&lt;KEY&gt;</span> <span class="pre">[...]</span> <span class="pre">|</span> <span class="pre">&lt;KEY&gt;=&lt;VAL&gt;</span> <span class="pre">[...]</span> <span class="pre">|</span> <span class="pre">list</span> <span class="pre">[&lt;glob&gt;]</span> <span class="pre">|</span> <span class="pre">diff</span> <span class="pre">|</span> <span class="pre">constant</span> <span class="pre">&lt;NAME&gt;[=&lt;VAL&gt;]</span> <span class="pre">]</span></code></p></td>
+<td><p>Archon</p></td>
+<td><p>Read or write any ACF configuration key at runtime, applying only what changed</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">datacube</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">datacube</span> <span class="pre">[</span> <span class="pre">true</span> <span class="pre">|</span> <span class="pre">false</span> <span class="pre">]</span></code></p></td>
@@ -409,7 +419,7 @@ unless the instrument claims them.</p>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">raw</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">raw</span> <span class="pre">[</span> <span class="pre">?</span> <span class="pre">|</span> <span class="pre">config</span> <span class="pre">|</span> <span class="pre">set</span> <span class="pre">&lt;KEY&gt;</span> <span class="pre">&lt;VAL&gt;</span> <span class="pre">[...]</span> <span class="pre">|</span> <span class="pre">read</span> <span class="pre">]</span></code></p></td>
 <td><p>Archon</p></td>
-<td><p>Read or write the Archon configuration memory directly</p></td>
+<td><p>Configure and retrieve pre-CDS raw samples</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">readacf</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">readacf</span> <span class="pre">[</span> <span class="pre">?</span> <span class="pre">|</span> <span class="pre">&lt;acffile&gt;</span> <span class="pre">]</span></code></p></td>
