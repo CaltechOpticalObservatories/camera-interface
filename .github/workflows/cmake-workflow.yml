@@ -47,7 +47,7 @@ jobs:
         shell: bash
         run: |
           git clone --depth 1 https://github.com/zeromq/zmqpp.git /tmp/zmqpp
-          cmake -S /tmp/zmqpp -B /tmp/zmqpp/build
+          cmake -S /tmp/zmqpp -B /tmp/zmqpp/build -DCMAKE_POLICY_VERSION_MINIMUM=3.5
           cmake --build /tmp/zmqpp/build -j"$(nproc)"
           sudo cmake --install /tmp/zmqpp/build
           sudo ldconfig
@@ -103,7 +103,7 @@ jobs:
         shell: bash
         run: |
           git clone --depth 1 https://github.com/zeromq/zmqpp.git /tmp/zmqpp
-          cmake -S /tmp/zmqpp -B /tmp/zmqpp/build
+          cmake -S /tmp/zmqpp -B /tmp/zmqpp/build -DCMAKE_POLICY_VERSION_MINIMUM=3.5
           cmake --build /tmp/zmqpp/build -j"$(nproc)"
           sudo cmake --install /tmp/zmqpp/build
           sudo ldconfig
